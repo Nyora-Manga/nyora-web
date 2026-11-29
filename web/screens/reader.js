@@ -227,9 +227,11 @@ export function render(view, params) {
 
   // ── teardown / keyboard ────────────────────────────────────────────────
   function onKey(e) {
-    if (e.defaultPrevented) return;
-    const tag = (e.target && e.target.tagName) || '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    // App shortcuts (Cmd/Ctrl/Alt), IME composition and any editable target — including one inside
+    // a shadow root, which e.target hides — never turn pages.
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const keyTargets = e.composedPath ? e.composedPath() : [e.target];
+    if (keyTargets.some(node => node && (['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName) || node.isContentEditable))) return;
     if ($('#modalRoot .modal-backdrop')) return;
     const rtl = mode === 'PAGED_RTL';
     switch (e.key) {
