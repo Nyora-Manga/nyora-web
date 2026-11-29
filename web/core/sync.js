@@ -9,9 +9,9 @@
 
 import { sourceId, sourceId as sourceIdValid, requireSourceId } from './source-identity.js';
 import { api } from './api.js';
-import library from './library.js';
+import library, { wireBookmarkId } from './library.js';
 import { sourcePrefRows, applySourcePrefRows } from './parser-runtime.js';
-import { syncRow } from './sync-schema.js';
+import { syncRow, supersedes } from './sync-schema.js';
 
 export const SYNC_CONFIG = {
   syncUrl: String(globalThis.NYORA_SYNC_URL || 'https://sync.nyora.xyz').replace(/\/+$/, ''),
@@ -47,7 +47,11 @@ let serverClockOffsetMs = 0;
 function noteServerClock(res) {
   try {
     const stamp = Date.parse(res.headers.get('date') || '');
-    if (Number.isFinite(stamp)) serverClockOffsetMs = stamp - Date.now();
+    if (Number.isFinite(stamp)) {
+      serverClockOffsetMs = stamp - Date.now();
+      // Deletions are stamped on the server's clock (core/library.js).
+      library.setServerClockOffset(serverClockOffsetMs);
+    }
   } catch { /* header unreadable — keep the last offset */ }
 }
 // A local instant expressed on the server's clock. Which clock a cutoff belongs
@@ -355,13 +359,28 @@ async function pushAll(session) {
   const sinceMs = full ? 0 : ms(session.last_push_timestamp || INITIAL_SYNC);
   const changed = (list) => (sinceMs ? (list || []).filter((r) => ms(r.updated_at) >= sinceMs) : (list || []));
 
-  await upsert(session, 'nyora_manga', changed(rows.manga));
-  await upsert(session, 'nyora_category', changed(rows.categories));
-  await upsert(session, 'nyora_favourite', changed(rows.favourites));
-  await upsert(session, 'nyora_history', changed(rows.history));
-  await upsert(session, 'nyora_bookmark', changed(rows.bookmarks));
+  // Deletions go as ordinary rows with deleted_at set. They are not filtered
+  // by the cutoff: every one not yet acknowledged goes (all of them on a full
+  // push), and each is acknowledged only once its table's upsert succeeded.
+  const dead = tombstoneRows(snapshot, uid, full);
+  const parents = new Set(changed(rows.manga).map((r) => r.id));
+  await upsert(session, 'nyora_manga', [
+    ...changed(rows.manga),
+    ...dead.manga.filter((r) => !parents.has(r.id)),
+  ]);
+  const send = async (table, live, bucket) => {
+    const gone = dead[bucket] || [];
+    await upsert(session, table, [...live, ...gone.map((t) => t.row)]);
+    if (gone.length || (bucket === 'favourites' && dead.drops.length)) {
+      library.ackTombstones(gone.map((t) => t.ack), bucket === 'favourites' ? dead.drops : []);
+    }
+  };
+  await send('nyora_category', changed(rows.categories), 'categories');
+  await send('nyora_favourite', changed(rows.favourites), 'favourites');
+  await send('nyora_history', changed(rows.history), 'history');
+  await send('nyora_bookmark', changed(rows.bookmarks), 'bookmarks');
   await upsert(session, 'nyora_manga_prefs', changed(rows.prefs));
-  await upsert(session, 'nyora_manga_category', changed(rows.mangaCategories));
+  await send('nyora_manga_category', changed(rows.mangaCategories), 'mangaCategories');
   await upsert(session, 'nyora_update', changed(rows.updates));
   await upsert(session, 'nyora_source_prefs', sourcePrefRows(uid));
 
@@ -393,7 +412,7 @@ async function pullAll(session, since) {
   const merged = fromRemoteRows({
     mangaRows, categoryRows, favouriteRows, historyRows,
     bookmarkRows, mangaCategoryRows, prefRows, updateRows,
-  }, library.exportData());
+  }, library.exportData(), session.user_id || parseJwtSub(session.access_token));
   library.importData(merged);
   // Collapse any duplicate-title categories that arrived from legacy per-device seeds.
   try { library.dedupeCategories(); } catch { /* ignore */ }
@@ -407,6 +426,13 @@ async function pullAll(session, since) {
 }
 
 function toRemoteRows(data, uid, nowIso) {
+  const tombs = data.tombstones || {};
+  // A live item and its own tombstone should never coexist (re-adding clears
+  // it), but if an import put both here, only the newer one may speak.
+  const shadowed = (bucket, key, stamp) => {
+    const t = ownTombstone(tombs, bucket, key, uid);
+    return !!t && (Number(t.deletedAt) || 0) >= (Number(stamp) || 0);
+  };
   const manga = new Map();
   const addManga = (m, sourceId, updatedAt, forcedId) => {
     const row = mangaRow(m, uid, updatedAt || nowIso, sourceId, forcedId);
@@ -416,6 +442,7 @@ function toRemoteRows(data, uid, nowIso) {
 
   const favourites = [];
   for (const [mangaId, rec] of Object.entries(data.favourites || {})) {
+    if (shadowed('favourites', mangaId, rec.addedAt)) continue;
     if (!addManga(rec.manga, sourceIdFromManga(rec.manga), iso(rec.addedAt), mangaId)) continue;
     favourites.push({
       user_id: uid,
@@ -428,6 +455,7 @@ function toRemoteRows(data, uid, nowIso) {
 
   const history = [];
   for (const [mangaId, h] of Object.entries(data.history || {})) {
+    if (shadowed('history', mangaId, h.updatedAt)) continue;
     if (!addManga(h.manga, h.sourceId, iso(h.updatedAt), mangaId)) continue;
     history.push({
       user_id: uid,
@@ -446,10 +474,12 @@ function toRemoteRows(data, uid, nowIso) {
 
   const bookmarks = [];
   for (const b of data.bookmarks || []) {
+    const stamp = bookmarkStampOf(b);
+    if (shadowed('bookmarks', wireBookmarkId(b), stamp)) continue;
     if (!addManga(b.manga, b.sourceId, iso(b.createdAt), b.mangaId)) continue;
     bookmarks.push({
       user_id: uid,
-      id: `${b.mangaId}:${b.chapterId}:${b.page}`,
+      id: wireBookmarkId(b),
       manga_id: String(b.mangaId || ''),
       chapter_id: String(b.chapterId || b.chapterUrl || ''),
       chapter_title: b.chapterTitle || '',
@@ -459,30 +489,39 @@ function toRemoteRows(data, uid, nowIso) {
       image_url: '',
       percent: 0,
       created_at: iso(b.createdAt || Date.now()),
-      updated_at: iso(b.createdAt || Date.now()),
+      updated_at: iso(stamp || Date.now()),
       deleted_at: null,
     });
   }
 
-  // Include soft-deleted categories so deletions (e.g. duplicate cleanup) propagate.
-  const categories = Object.values(data.categories || {}).map((c, index) => ({
-    user_id: uid,
-    id: String(c.id),
-    title: c.title || '',
-    sort_key: index,
-    updated_at: iso(c.createdAt || Date.now()),
-    deleted_at: c.deletedAt ? iso(c.deletedAt) : null,
-  }));
+  // Live categories only; deleted ones travel as tombstones (tombstoneRows).
+  const categories = [];
+  Object.values(data.categories || {}).forEach((c, index) => {
+    if (c.deletedAt) return;
+    categories.push({
+      user_id: uid,
+      id: String(c.id),
+      title: c.title || '',
+      sort_key: index,
+      updated_at: iso(c.updatedAt || c.createdAt || Date.now()),
+      deleted_at: null,
+    });
+  });
 
   const mangaCategories = [];
   for (const [categoryId, members] of Object.entries(data.categoryMembers || {})) {
     for (const mangaId of Object.keys(members || {})) {
       if (!members[mangaId] || !manga.has(String(mangaId))) continue;
+      // The link's own change time. A legacy link (`true`) has none, so it goes
+      // as the oldest possible write: it can create a row the server lacks
+      // (a full push) but never override a removal made elsewhere.
+      const stamp = memberStampOf(members[mangaId]);
+      if (shadowed('mangaCategories', `${categoryId}|${mangaId}`, stamp)) continue;
       mangaCategories.push({
         user_id: uid,
         manga_id: String(mangaId),
         category_id: String(categoryId),
-        updated_at: nowIso,
+        updated_at: stamp ? iso(stamp) : LEGACY_LINK_ISO,
         deleted_at: null,
       });
     }
@@ -517,11 +556,110 @@ function toRemoteRows(data, uid, nowIso) {
   };
 }
 
+// Rows for this account's deletions that the server has not acknowledged (or
+// all of them on a full push), with the ack each one earns once its table's
+// upsert succeeds. A tombstone recorded under another account is dropped, never
+// sent. One whose manga cannot be described as a nyora_manga row is dropped too:
+// the live row could never have been pushed either, so the server has nothing
+// to delete. Each carries its parent nyora_manga row stamped at the epoch, so it
+// can satisfy a reference without ever overwriting the stored manga.
+function tombstoneRows(data, uid, full) {
+  const tombs = data.tombstones || {};
+  const out = { manga: [], categories: [], favourites: [], history: [], bookmarks: [], mangaCategories: [], drops: [] };
+  const seen = new Set();
+  const parent = (m, sid, id) => {
+    const row = m ? mangaRow(m, uid, INITIAL_SYNC_ISO, sid, id) : null;
+    if (row && !seen.has(row.id)) { seen.add(row.id); out.manga.push(row); }
+    return !!row;
+  };
+  const pending = (rec) => rec && rec.deletedAt && (full || !rec.pushedAt);
+  const add = (bucket, key, rec, ok, row) => {
+    const ack = { bucket, key, deletedAt: rec.deletedAt };
+    if (!ok) {
+      // Re-sent on a full push but no longer describable: leave it to the GC.
+      if (!rec.pushedAt) out.drops.push(ack);
+      return;
+    }
+    const at = iso(rec.deletedAt);
+    out[bucket].push({ ack, row: { user_id: uid, ...row, updated_at: at, deleted_at: at } });
+  };
+  for (const [bucket, entries] of Object.entries(tombs)) {
+    for (const [key, rec] of Object.entries(entries || {})) {
+      if (!pending(rec)) continue;
+      if (String(rec.uid || '') !== String(uid || '')) {
+        out.drops.push({ bucket, key, deletedAt: rec.deletedAt });
+        continue;
+      }
+      const m = rec.manga;
+      if (bucket === 'favourites') {
+        add(bucket, key, rec, parent(m, sourceIdFromManga(m), key), { manga_id: key, sort_key: 0 });
+      } else if (bucket === 'history') {
+        const sid = sourceId(rec.sourceId) || openableSourceId(m);
+        add(bucket, key, rec, !!sid && parent(m, sid, key), { manga_id: key, source_id: sid });
+      } else if (bucket === 'bookmarks') {
+        add(bucket, key, rec, parent(m, rec.sourceId || sourceIdFromManga(rec.manga), rec.mangaId), {
+          id: key,
+          manga_id: String(rec.mangaId || ''),
+          chapter_id: String(rec.chapterId || ''),
+          page: Number(rec.page) || 0,
+        });
+      } else if (bucket === 'mangaCategories') {
+        add(bucket, key, rec, parent(m, sourceIdFromManga(rec.manga), rec.mangaId), {
+          manga_id: String(rec.mangaId || ''),
+          category_id: String(rec.categoryId || ''),
+        });
+      }
+    }
+  }
+  // Categories keep their soft-delete on the record; only those deleted under
+  // this account are sent (a deletion with no account is local-only).
+  Object.values(data.categories || {}).forEach((c, index) => {
+    if (!c || !c.deletedAt || !c.deletedFor || String(c.deletedFor) !== String(uid || '')) return;
+    if (!full && c.deletePushedAt) return;
+    add('categories', String(c.id), c, true, { id: String(c.id), title: c.title || '', sort_key: index });
+  });
+  return out;
+}
+
 function cleanSourceId(raw) {
   return sourceId(raw);
 }
 
-function fromRemoteRows(rows, baseData) {
+// ---- pull-side last-write-wins ------------------------------------------
+//
+// The server keeps, per row, the write with the greatest updated_at. A pulled
+// row is applied over local state only when it is strictly newer than this
+// library's last change to that item — its live stamp or its tombstone,
+// whichever is later — compared, as the helper does, on max(updated_at,
+// deleted_at). So a stale remote delete cannot remove a newer local item, and a
+// stale remote live row cannot resurrect a newer local delete.
+function stampMs(value) {
+  if (value == null || value === '' || value === true) return 0;
+  const n = typeof value === 'number' ? value : Date.parse(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function rowStamp(row) {
+  return Math.max(stampMs(row.updated_at), stampMs(row.deleted_at));
+}
+
+function remoteWins(row, localMs) {
+  const remote = rowStamp(row);
+  if (!remote) return false;
+  return supersedes(
+    { updated_at: new Date(remote).toISOString() },
+    { updated_at: localMs > 0 ? new Date(localMs).toISOString() : '' },
+  );
+}
+
+// Only the signed-in account's own tombstones speak for it: one left by another
+// account on this device must not hide this account's rows.
+function ownTombstone(tombs, bucket, key, uid) {
+  const t = tombs[bucket] && tombs[bucket][key];
+  return t && String(t.uid || '') === String(uid || '') ? t : null;
+}
+
+function fromRemoteRows(rows, baseData, uid) {
   const data = baseData || emptyLibraryData();
   const mangaById = new Map();
   for (const bucket of [data.favourites, data.history]) {
@@ -537,87 +675,159 @@ function fromRemoteRows(rows, baseData) {
     if (sourceId(m.source)) mangaById.set(m.id, m);
   }
 
+  const tombs = data.tombstones = data.tombstones || {};
+  for (const bucket of ['favourites', 'history', 'bookmarks', 'mangaCategories']) {
+    if (!tombs[bucket] || typeof tombs[bucket] !== 'object') tombs[bucket] = {};
+  }
+  data.categories = data.categories || {};
+  data.categoryMembers = data.categoryMembers || {};
+  data.favourites = data.favourites || {};
+  data.history = data.history || {};
+  data.bookmarks = data.bookmarks || [];
+  const pulledAt = Date.now();
+  const tombMs = (bucket, key) => {
+    const t = ownTombstone(tombs, bucket, key, uid);
+    return t ? stampMs(Number(t.deletedAt)) : 0;
+  };
+  const hasTomb = (bucket, key) => !!ownTombstone(tombs, bucket, key, uid);
+  // A remote deletion applied here is kept as an already-acknowledged
+  // tombstone: a later re-add on this device must be stamped after it (see
+  // liveStamp in core/library.js), even when this clock runs behind the one
+  // that stamped the deletion, or the server would ignore the re-add and the
+  // next pull would delete it again.
+  const remember = (bucket, key, row, fields) => {
+    if (!uid) return;
+    tombs[bucket][key] = { ...fields, deletedAt: rowStamp(row), uid: String(uid), pushedAt: pulledAt };
+  };
+
   for (const row of rows.categoryRows || []) {
+    const id = String(row.id);
+    const existing = data.categories[id];
+    const localMs = existing
+      ? Math.max(stampMs(Number(existing.updatedAt)), stampMs(Number(existing.createdAt)), stampMs(Number(existing.deletedAt)))
+      : 0;
     if (row.deleted_at) {
-      // Soft-delete: keep the record (stamped) so the deletion re-propagates and
-      // dedupeCategories below can still see/skip it. Members are left in place.
-      const existing = data.categories[row.id];
-      data.categories[row.id] = {
-        id: String(row.id),
-        title: (existing && existing.title) || row.title || '',
-        createdAt: (existing && existing.createdAt) || ms(row.updated_at),
-        deletedAt: ms(row.deleted_at),
-      };
+      // Nothing to delete, or already deleted here: leave it.
+      if (!existing || existing.deletedAt || !remoteWins(row, localMs)) continue;
+      // Soft-delete as before (members left in place). The server already
+      // holds this deletion, so it counts as acknowledged and may be collected.
+      existing.deletedAt = rowStamp(row);
+      existing.deletedFor = '';
+      existing.deletePushedAt = pulledAt;
     } else {
-      data.categories[row.id] = {
-        id: String(row.id),
+      if (existing && !remoteWins(row, localMs)) continue;
+      data.categories[id] = {
+        id,
         title: row.title || '',
         createdAt: ms(row.updated_at),
       };
-      if (!data.categoryMembers[row.id]) data.categoryMembers[row.id] = {};
+      if (!data.categoryMembers[id]) data.categoryMembers[id] = {};
     }
   }
 
   for (const row of rows.favouriteRows || []) {
-    if (!mangaById.has(String(row.manga_id))) continue;
+    const id = String(row.manga_id);
+    const local = data.favourites[id];
+    const localMs = Math.max(local ? stampMs(Number(local.addedAt)) : 0, tombMs('favourites', id));
     if (row.deleted_at) {
-      delete data.favourites[row.manga_id];
+      if (local && remoteWins(row, localMs)) {
+        delete data.favourites[id];
+        remember('favourites', id, row, {});
+      }
     } else {
-      data.favourites[row.manga_id] = {
-        manga: mangaById.get(row.manga_id) || fallbackManga(row.manga_id),
+      if (!mangaById.has(id)) continue;
+      if ((local || hasTomb('favourites', id)) && !remoteWins(row, localMs)) continue;
+      data.favourites[id] = {
+        manga: mangaById.get(id) || fallbackManga(id),
         addedAt: ms(row.updated_at),
       };
+      delete tombs.favourites[id];
     }
   }
 
   for (const row of rows.historyRows || []) {
-    if (!mangaById.has(String(row.manga_id))) continue;
-    if (row.source_id && !sourceId(row.source_id)) continue;
+    const id = String(row.manga_id);
+    const local = data.history[id];
+    const localMs = Math.max(local ? stampMs(Number(local.updatedAt)) : 0, tombMs('history', id));
     if (row.deleted_at) {
-      delete data.history[row.manga_id];
-    } else {
-      const manga = mangaById.get(row.manga_id) || fallbackManga(row.manga_id);
-      data.history[row.manga_id] = {
-        manga,
-        sourceId: cleanSourceId(row.source_id || openableSourceId(manga)),
-        chapterUrl: row.chapter_id || '',
-        chapterId: row.chapter_id || '',
-        chapterTitle: row.chapter_title || '',
-        chapterNumber: null,
-        page: Number(row.page) || 0,
-        total: Number(row.chapters_count) || 0,
-        percent: Number(row.percent) || 0,
-        updatedAt: ms(row.updated_at),
-      };
+      if (local && remoteWins(row, localMs)) {
+        delete data.history[id];
+        remember('history', id, row, {});
+      }
+      continue;
     }
+    if (!mangaById.has(id)) continue;
+    if (row.source_id && !sourceId(row.source_id)) continue;
+    if ((local || hasTomb('history', id)) && !remoteWins(row, localMs)) continue;
+    const manga = mangaById.get(id) || fallbackManga(id);
+    data.history[id] = {
+      manga,
+      sourceId: cleanSourceId(row.source_id || openableSourceId(manga)),
+      chapterUrl: row.chapter_id || '',
+      chapterId: row.chapter_id || '',
+      chapterTitle: row.chapter_title || '',
+      chapterNumber: null,
+      page: Number(row.page) || 0,
+      total: Number(row.chapters_count) || 0,
+      percent: Number(row.percent) || 0,
+      updatedAt: ms(row.updated_at),
+    };
+    delete tombs.history[id];
   }
 
   for (const row of rows.bookmarkRows || []) {
-    if (!mangaById.has(String(row.manga_id))) continue;
-    const id = row.id || `${row.manga_id}:${row.chapter_id}:${row.page}`;
-    data.bookmarks = (data.bookmarks || []).filter((b) => b.id !== id);
-    if (!row.deleted_at) {
-      const manga = mangaById.get(row.manga_id) || fallbackManga(row.manga_id);
-      data.bookmarks.push({
-        id,
-        mangaId: row.manga_id,
-        manga,
-        sourceId: cleanSourceId(row.source_id || openableSourceId(manga)),
-        chapterUrl: row.chapter_id || '',
-        chapterId: row.chapter_id || '',
-        chapterTitle: row.chapter_title || '',
-        page: Number(row.page) || 0,
-        note: row.note || '',
-        createdAt: ms(row.created_at || row.updated_at),
-      });
+    const id = String(row.id || `${row.manga_id}:${row.chapter_id}:${row.page}`);
+    const index = data.bookmarks.findIndex((b) => wireBookmarkId(b) === id);
+    const local = index >= 0 ? data.bookmarks[index] : null;
+    const localMs = Math.max(local ? bookmarkStampOf(local) : 0, tombMs('bookmarks', id));
+    if (row.deleted_at) {
+      if (local && remoteWins(row, localMs)) {
+        data.bookmarks.splice(index, 1);
+        remember('bookmarks', id, row, {});
+      }
+      continue;
     }
+    if (!mangaById.has(String(row.manga_id))) continue;
+    if ((local || hasTomb('bookmarks', id)) && !remoteWins(row, localMs)) continue;
+    const manga = mangaById.get(row.manga_id) || fallbackManga(row.manga_id);
+    const next = {
+      id,
+      mangaId: row.manga_id,
+      manga,
+      sourceId: cleanSourceId(row.source_id || openableSourceId(manga)),
+      chapterUrl: row.chapter_id || '',
+      chapterId: row.chapter_id || '',
+      chapterTitle: row.chapter_title || '',
+      page: Number(row.page) || 0,
+      note: row.note || '',
+      createdAt: ms(row.created_at || row.updated_at),
+      updatedAt: rowStamp(row),
+    };
+    if (local) data.bookmarks[index] = next;
+    else data.bookmarks.push(next);
+    delete tombs.bookmarks[id];
   }
 
   for (const row of rows.mangaCategoryRows || []) {
-    if (!mangaById.has(String(row.manga_id))) continue;
-    if (!data.categoryMembers[row.category_id]) data.categoryMembers[row.category_id] = {};
-    if (row.deleted_at) delete data.categoryMembers[row.category_id][row.manga_id];
-    else data.categoryMembers[row.category_id][row.manga_id] = true;
+    const mangaId = String(row.manga_id);
+    const categoryId = String(row.category_id);
+    const key = `${categoryId}|${mangaId}`;
+    const members = data.categoryMembers[categoryId];
+    const local = members ? members[mangaId] : undefined;
+    const localMs = Math.max(memberStampOf(local), tombMs('mangaCategories', key));
+    if (row.deleted_at) {
+      // A legacy link (`true`) has no time and so is older than any removal.
+      if (local && remoteWins(row, localMs)) {
+        delete members[mangaId];
+        remember('mangaCategories', key, row, { categoryId, mangaId });
+      }
+      continue;
+    }
+    if (!mangaById.has(mangaId)) continue;
+    if ((local || hasTomb('mangaCategories', key)) && !remoteWins(row, localMs)) continue;
+    if (!data.categoryMembers[categoryId]) data.categoryMembers[categoryId] = {};
+    data.categoryMembers[categoryId][mangaId] = rowStamp(row) || true;
+    delete tombs.mangaCategories[key];
   }
 
   for (const row of rows.prefRows || []) {
@@ -753,6 +963,19 @@ function emptyLibraryData() {
     snapshots: {},
     seq: 1,
   };
+}
+
+const INITIAL_SYNC_ISO = new Date(0).toISOString();
+// The oldest stamp a select can still return: INITIAL_SYNC is
+// '1970-01-01T00:00:00Z', and any '1970-01-01T00:00:00.xxxZ' sorts below it.
+const LEGACY_LINK_ISO = new Date(1000).toISOString();
+
+function bookmarkStampOf(b) {
+  return Math.max(stampMs(Number(b && b.updatedAt)), stampMs(Number(b && b.createdAt)));
+}
+
+function memberStampOf(value) {
+  return typeof value === 'number' ? stampMs(value) : 0;
 }
 
 function iso(value) {

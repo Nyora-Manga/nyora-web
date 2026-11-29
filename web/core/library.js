@@ -48,8 +48,152 @@ function emptyData() {
     categoryMembers: {},// categoryId -> { mangaId: true }
     prefs: {},          // mangaId -> { ...prefs }
     snapshots: {},      // mangaId -> { chapterCount, chapterUrls, seen, newChapters, latestChapterTitle, sourceId, lastSyncedAt }
+    tombstones: emptyTombstones(), // deletions waiting to reach (or recently reached) the cloud; see below
     seq: 1,             // monotonic counter for bookmark/category ids
   };
+}
+
+// ---- deletions (tombstones) ----------------------------------------------
+//
+// The cloud is per-row last-write-wins, and a row that is simply missing from
+// this library says nothing to other devices. So a removal made while signed in
+// keeps a tombstone here until a push has carried it to the server:
+//
+//   tombstones.favourites[mangaId]               { deletedAt, uid, manga, pushedAt? }
+//   tombstones.history[mangaId]                  { deletedAt, uid, manga, sourceId, pushedAt? }
+//   tombstones.bookmarks[wireBookmarkId]         { deletedAt, uid, mangaId, chapterId, page, manga, sourceId, pushedAt? }
+//   tombstones.mangaCategories[`${cat}|${manga}`] { deletedAt, uid, categoryId, mangaId, manga, pushedAt? }
+//
+// Categories keep their existing soft-delete on the record itself (deletedAt,
+// plus deletedFor and deletePushedAt with the same meaning as uid and pushedAt).
+//
+// Rules: a tombstone is only written for an item this library actually held,
+// and only for the signed-in account (uid) — a guest's removals stay local, and
+// one account's removals are never pushed into another. deletedAt is the
+// deletion instant on the server's clock, raised only as far as needed to be
+// newer than the version it deletes. Re-adding the item clears the tombstone
+// and stamps the new copy later than it. Acknowledged tombstones are dropped
+// once older than TOMBSTONE_TTL_MS.
+export const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60_000;
+const SESSION_KEY = 'nyora.sync.session.v1';
+const CLOCK_KEY = 'nyora.sync.clock-offset.v1';
+
+function emptyTombstones() {
+  return { favourites: {}, history: {}, bookmarks: {}, mangaCategories: {} };
+}
+
+function tombstoneShape(stored) {
+  const out = emptyTombstones();
+  if (!isObject(stored)) return out;
+  for (const bucket of Object.keys(out)) {
+    if (isObject(stored[bucket])) out[bucket] = stored[bucket];
+  }
+  return out;
+}
+
+// Server clock offset, measured by core/sync.js from each response's Date
+// header. Persisted so a deletion made before this session's first sync is
+// still stamped on the server's clock.
+let _clockOffsetMs = (() => {
+  try {
+    const n = Number(localStorage.getItem(CLOCK_KEY));
+    return Number.isFinite(n) ? n : 0;
+  } catch {
+    return 0;
+  }
+})();
+
+function serverNow() {
+  return Date.now() + _clockOffsetMs;
+}
+
+// The account a removal belongs to, or '' for a guest (no tombstone then).
+function syncAccount() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) || '{}') || {};
+    return s.access_token && s.user_id ? String(s.user_id) : '';
+  } catch {
+    return '';
+  }
+}
+
+// A deletion instant: now on the server's clock, but always after the version
+// being deleted (whose stamp may come from a clock running ahead), or the
+// server's LWW would ignore it.
+function deletionStamp(prevMs) {
+  return Math.max(serverNow(), (Number(prevMs) || 0) + 1);
+}
+
+// A live write after a deletion of the same item must beat its tombstone.
+function liveStamp(tomb) {
+  return Math.max(now(), tomb ? (Number(tomb.deletedAt) || 0) + 1 : 0);
+}
+
+// Enough of a manga to rebuild its nyora_manga parent row for the tombstone.
+function compactManga(manga) {
+  if (!manga || typeof manga !== 'object') return null;
+  const out = {};
+  for (const k of ['id', 'title', 'url', 'publicUrl', 'coverUrl', 'source']) {
+    if (manga[k] !== undefined && manga[k] !== null && manga[k] !== '') out[k] = clone(manga[k]);
+  }
+  return out;
+}
+
+// A category membership's change time: newer entries store it as the value;
+// legacy entries are `true` (unknown, so oldest).
+function memberStamp(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+// The id a bookmark has in the cloud. Pulled bookmarks keep the server's id;
+// ones created here (bm_*) are keyed by their coordinates, as they always were.
+export function wireBookmarkId(b) {
+  if (!b) return '';
+  if (b.id != null && b.id !== '' && !String(b.id).startsWith('bm_')) return String(b.id);
+  return `${b.mangaId}:${b.chapterId}:${b.page}`;
+}
+
+function bookmarkStamp(b) {
+  return Math.max(Number(b && b.updatedAt) || 0, Number(b && b.createdAt) || 0);
+}
+
+function linkKey(categoryId, mangaId) {
+  return `${categoryId}|${mangaId}`;
+}
+
+function tombstoneFor(bucket, key) {
+  if (!_data.tombstones) _data.tombstones = emptyTombstones();
+  const t = _data.tombstones[bucket];
+  return t ? t[key] : undefined;
+}
+
+function clearTombstone(bucket, key) {
+  if (_data.tombstones && _data.tombstones[bucket]) delete _data.tombstones[bucket][key];
+}
+
+// Writes a tombstone only when signed in; returns whether it did.
+function writeTombstone(bucket, key, prevMs, fields) {
+  const uid = syncAccount();
+  clearTombstone(bucket, key);
+  if (!uid) return false;
+  if (!_data.tombstones) _data.tombstones = emptyTombstones();
+  _data.tombstones[bucket][key] = { ...fields, deletedAt: deletionStamp(prevMs), uid };
+  return true;
+}
+
+function tombstoneLinksOf(mangaId) {
+  for (const catId of Object.keys(_data.categoryMembers)) {
+    const members = _data.categoryMembers[catId];
+    if (members && members[mangaId]) {
+      const fav = _data.favourites[mangaId];
+      writeTombstone('mangaCategories', linkKey(catId, mangaId), memberStamp(members[mangaId]), {
+        categoryId: String(catId),
+        mangaId: String(mangaId),
+        manga: compactManga(fav && fav.manga),
+      });
+      delete members[mangaId];
+    }
+  }
 }
 
 // Probe localStorage once. If it throws (Safari private mode historically
@@ -101,6 +245,7 @@ function mergeShape(base, stored) {
   if (isObject(stored.categoryMembers)) out.categoryMembers = stored.categoryMembers;
   if (isObject(stored.prefs)) out.prefs = stored.prefs;
   if (isObject(stored.snapshots)) out.snapshots = stored.snapshots;
+  out.tombstones = tombstoneShape(stored.tombstones);
   if (Number.isFinite(stored.seq)) out.seq = stored.seq;
   return out;
 }
@@ -232,7 +377,8 @@ export const library = {
       this.removeFavourite(id);
       return { favourited: false };
     }
-    _data.favourites[id] = { manga: clone(manga), addedAt: now() };
+    _data.favourites[id] = { manga: clone(manga), addedAt: liveStamp(tombstoneFor('favourites', id)) };
+    clearTombstone('favourites', id);
     save();
     return { favourited: true };
   },
@@ -240,13 +386,13 @@ export const library = {
   removeFavourite(mangaId) {
     const id = asMangaId(mangaId);
     if (!id) return;
-    delete _data.favourites[id];
-    // Drop it from every category it belonged to.
-    for (const catId of Object.keys(_data.categoryMembers)) {
-      if (_data.categoryMembers[catId] && _data.categoryMembers[catId][id]) {
-        delete _data.categoryMembers[catId][id];
-      }
+    const rec = _data.favourites[id];
+    // Drop it from every category it belonged to (each a synced link).
+    tombstoneLinksOf(id);
+    if (rec) {
+      writeTombstone('favourites', id, rec.addedAt, { manga: compactManga(rec.manga) });
     }
+    delete _data.favourites[id];
     save();
   },
 
@@ -333,6 +479,8 @@ export const library = {
     // rather than waiting for the idle debounce, so each chapter read syncs at
     // once. Same-chapter page progress stays coalesced.
     const chapterChanged = String(newChapterId) !== String(prev.chapterId || '');
+    const updatedAt = liveStamp(tombstoneFor('history', id));
+    clearTombstone('history', id);
     _data.history[id] = {
       manga: nextManga,
       sourceId,
@@ -343,7 +491,7 @@ export const library = {
       page,
       total,
       percent,
-      updatedAt: now(),
+      updatedAt,
     };
     save({ type: 'history', chapterChanged });
   },
@@ -378,11 +526,13 @@ export const library = {
   removeHistory(body) {
     const id = asMangaId(body && (body.mangaId != null ? body.mangaId : body.manga));
     if (!id) return;
+    tombstoneHistory(id);
     delete _data.history[id];
     save();
   },
 
   clearHistory() {
+    for (const id of Object.keys(_data.history)) tombstoneHistory(id);
     _data.history = {};
     save();
   },
@@ -421,11 +571,15 @@ export const library = {
       if (manga) existing.manga = clone(manga);
       if (body.chapterTitle != null) existing.chapterTitle = body.chapterTitle;
       if (body.chapterUrl != null) existing.chapterUrl = body.chapterUrl;
+      existing.updatedAt = Math.max(now(), bookmarkStamp(existing) + 1);
       save();
       return { id: existing.id };
     }
 
     const id = nextId('bm');
+    const wireId = `${mangaId}:${chapterId}:${page}`;
+    const createdAt = liveStamp(tombstoneFor('bookmarks', wireId));
+    clearTombstone('bookmarks', wireId);
     _data.bookmarks.push({
       id,
       mangaId,
@@ -436,7 +590,8 @@ export const library = {
       chapterTitle: body.chapterTitle != null ? body.chapterTitle : '',
       page,
       note,
-      createdAt: now(),
+      createdAt,
+      updatedAt: createdAt,
     });
     save();
     return { id };
@@ -445,18 +600,28 @@ export const library = {
   // Remove by {id} OR by ({mangaId, chapterId, page}) coordinates.
   removeBookmark(body) {
     if (!body) return;
-    const before = _data.bookmarks.length;
+    let doomed;
     if (body.id != null) {
-      _data.bookmarks = _data.bookmarks.filter((b) => b.id !== body.id);
+      doomed = (b) => b.id === body.id;
     } else {
       const mangaId = asMangaId(body.mangaId);
       const chapterId = body.chapterId != null ? body.chapterId : '';
       const page = Number(body.page) || 0;
-      _data.bookmarks = _data.bookmarks.filter(
-        (b) => !(b.mangaId === mangaId && b.chapterId === chapterId && Number(b.page) === page),
-      );
+      doomed = (b) => b.mangaId === mangaId && b.chapterId === chapterId && Number(b.page) === page;
     }
-    if (_data.bookmarks.length !== before) save();
+    const removed = _data.bookmarks.filter(doomed);
+    if (!removed.length) return;
+    for (const b of removed) {
+      writeTombstone('bookmarks', wireBookmarkId(b), bookmarkStamp(b), {
+        mangaId: String(b.mangaId || ''),
+        chapterId: String(b.chapterId || b.chapterUrl || ''),
+        page: Number(b.page) || 0,
+        manga: compactManga(b.manga),
+        sourceId: b.sourceId || '',
+      });
+    }
+    _data.bookmarks = _data.bookmarks.filter((b) => !doomed(b));
+    save();
   },
 
   checkBookmark(body) {
@@ -533,8 +698,11 @@ export const library = {
   // and the display/assignment helpers skip records that carry a deletedAt.
   deleteCategory(id) {
     const cat = _data.categories[id];
-    if (!cat) return;
-    cat.deletedAt = now();
+    if (!cat || cat.deletedAt) return;
+    cat.deletedAt = deletionStamp(Math.max(Number(cat.updatedAt) || 0, Number(cat.createdAt) || 0));
+    // Pushed only for the signed-in account it was deleted under.
+    cat.deletedFor = syncAccount();
+    delete cat.deletePushedAt;
     save();
   },
 
@@ -564,10 +732,17 @@ export const library = {
       if (dupMembers) {
         if (!_data.categoryMembers[canonicalId]) _data.categoryMembers[canonicalId] = {};
         for (const mangaId of Object.keys(dupMembers)) {
-          if (dupMembers[mangaId]) _data.categoryMembers[canonicalId][mangaId] = true;
+          if (!dupMembers[mangaId] || _data.categoryMembers[canonicalId][mangaId]) continue;
+          const key = linkKey(canonicalId, mangaId);
+          _data.categoryMembers[canonicalId][mangaId] = liveStamp(tombstoneFor('mangaCategories', key));
+          clearTombstone('mangaCategories', key);
         }
       }
+      // Local-only: this cleanup never pushed its deletions before (their
+      // updated_at never beat the stored row), and it must not start removing
+      // categories on other devices now. deletedFor '' keeps it off the wire.
       cat.deletedAt = now();
+      cat.deletedFor = '';
       changed = true;
     }
 
@@ -581,7 +756,10 @@ export const library = {
     const cat = _data.categories[categoryId];
     if (!mangaId || categoryId == null || !cat || cat.deletedAt) return;
     if (!_data.categoryMembers[categoryId]) _data.categoryMembers[categoryId] = {};
-    _data.categoryMembers[categoryId][mangaId] = true;
+    if (_data.categoryMembers[categoryId][mangaId]) return;
+    const key = linkKey(categoryId, mangaId);
+    _data.categoryMembers[categoryId][mangaId] = liveStamp(tombstoneFor('mangaCategories', key));
+    clearTombstone('mangaCategories', key);
     save();
   },
 
@@ -590,8 +768,15 @@ export const library = {
     const mangaId = asMangaId(body.mangaId);
     const categoryId = body.categoryId;
     if (!mangaId || categoryId == null) return;
-    if (_data.categoryMembers[categoryId]) {
-      delete _data.categoryMembers[categoryId][mangaId];
+    const members = _data.categoryMembers[categoryId];
+    if (members && members[mangaId]) {
+      const fav = _data.favourites[mangaId];
+      writeTombstone('mangaCategories', linkKey(categoryId, mangaId), memberStamp(members[mangaId]), {
+        categoryId: String(categoryId),
+        mangaId: String(mangaId),
+        manga: compactManga(fav && fav.manga),
+      });
+      delete members[mangaId];
       save();
     }
   },
@@ -874,6 +1059,46 @@ export const library = {
     }
   },
 
+  // ---- sync bookkeeping (core/sync.js only; the desktop swaps both modules) ----
+
+  // core/sync.js reports the server clock offset it measures.
+  setServerClockOffset(offsetMs) {
+    const n = Number(offsetMs);
+    if (!Number.isFinite(n)) return;
+    const moved = Math.abs(n - _clockOffsetMs) >= 1000;
+    _clockOffsetMs = n;
+    if (moved) {
+      try { localStorage.setItem(CLOCK_KEY, String(Math.round(n))); } catch { /* private mode */ }
+    }
+  },
+
+  // After a successful upsert: mark the tombstones the server now holds, drop
+  // ones that belong to another account (never to be pushed), then garbage-
+  // collect. acks/drops: [{ bucket, key, deletedAt }] where bucket is a
+  // tombstone bucket or 'categories' (key = category id). A tombstone that
+  // changed since the push read it (re-deleted or re-added) is left alone.
+  // Persisted without notifying change listeners: this is sync's own write.
+  ackTombstones(acks, drops) {
+    const at = Date.now();
+    const matches = (rec, a) => rec && Number(rec.deletedAt) === Number(a.deletedAt);
+    for (const a of acks || []) {
+      if (a.bucket === 'categories') {
+        const cat = _data.categories[a.key];
+        if (matches(cat, a)) cat.deletePushedAt = at;
+      } else {
+        const rec = tombstoneFor(a.bucket, a.key);
+        if (matches(rec, a)) rec.pushedAt = at;
+      }
+    }
+    for (const d of drops || []) {
+      if (d.bucket === 'categories') continue;
+      if (matches(tombstoneFor(d.bucket, d.key), d)) clearTombstone(d.bucket, d.key);
+    }
+    gcTombstones();
+    _muteNotify = true;
+    try { save(); } finally { _muteNotify = false; }
+  },
+
   // Subscribe to persisted-mutation notifications; returns an unsubscribe fn.
   // Used by auto-sync to schedule a debounced background push.
   onChange(cb) {
@@ -888,9 +1113,43 @@ export const library = {
   },
 };
 
+function tombstoneHistory(id) {
+  const h = _data.history[id];
+  if (!h) return;
+  writeTombstone('history', id, h.updatedAt, {
+    manga: compactManga(h.manga),
+    sourceId: h.sourceId || '',
+  });
+}
+
+// Drops acknowledged deletions older than TOMBSTONE_TTL_MS. By then the server
+// has held the tombstone for that long, and its LWW keeps any stale live copy
+// from coming back, so the local copy protects nothing. Unacknowledged ones are
+// kept, however old, until a push carries them.
+function gcTombstones() {
+  const cutoff = serverNow() - TOMBSTONE_TTL_MS;
+  const t = _data.tombstones || {};
+  for (const bucket of Object.keys(t)) {
+    for (const [key, rec] of Object.entries(t[bucket] || {})) {
+      if (rec && rec.pushedAt && Number(rec.deletedAt) < cutoff) delete t[bucket][key];
+    }
+  }
+  // Categories deleted locally only (deletedFor '' or absent) are never pushed,
+  // so they must stay: dropping one would let a full pull bring it back.
+  for (const [id, cat] of Object.entries(_data.categories)) {
+    if (cat && cat.deletedAt && cat.deletePushedAt && Number(cat.deletedAt) < cutoff) {
+      delete _data.categories[id];
+      delete _data.categoryMembers[id];
+    }
+  }
+}
+
 // Collapse duplicate same-title categories on boot (legacy per-device seeds
 // accumulate across synced devices). Runs once against the freshly-loaded data.
 try { library.dedupeCategories(); } catch { /* ignore */ }
+// And forget acknowledged deletions that have aged out (they are otherwise only
+// collected after a push).
+try { gcTombstones(); } catch { /* ignore */ }
 
 // ---- chapter/source extraction helpers ---------------------------------
 
