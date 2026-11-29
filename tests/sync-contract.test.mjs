@@ -19,3 +19,9 @@ test('rows normalise to server columns and LWW keeps the stored row on a tie', (
   assert.equal(supersedes({ updated_at: 'b' }, { updated_at: 'a' }), true);
   assert.equal(supersedes({ updated_at: 'a' }, { updated_at: 'a' }), false);
 });
+
+test('web sync sends every upsert through the contract', () => {
+  assert.match(source, /import \{ syncRow \} from '\.\/sync-schema\.js';/);
+  assert.match(source, /rows: rows\.map\(\(row\) => syncRow\(table, row\)\)/);
+  assert.equal([...source.matchAll(/action: 'upsert'/g)].length, 1, 'one upsert path, so no row skips the contract');
+});

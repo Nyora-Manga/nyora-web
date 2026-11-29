@@ -11,6 +11,7 @@ import { sourceId, sourceId as sourceIdValid, requireSourceId } from './source-i
 import { api } from './api.js';
 import library from './library.js';
 import { sourcePrefRows, applySourcePrefRows } from './parser-runtime.js';
+import { syncRow } from './sync-schema.js';
 
 export const SYNC_CONFIG = {
   syncUrl: String(globalThis.NYORA_SYNC_URL || 'https://sync.nyora.xyz').replace(/\/+$/, ''),
@@ -324,7 +325,9 @@ async function parseJson(res) {
 
 async function upsert(session, table, rows) {
   if (!rows || !rows.length) return;
-  await edge(session, { action: 'upsert', table, rows });
+  // Every row goes out in the generated contract's shape (nyora-engine sync gen): only server
+  // columns, each missing one at the server's own default. user_id is set by the server.
+  await edge(session, { action: 'upsert', table, rows: rows.map((row) => syncRow(table, row)) });
 }
 
 async function select(session, table, since) {
