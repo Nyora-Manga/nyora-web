@@ -17,7 +17,12 @@ export function createPageWindow({ createImage, onRelease = () => {}, radius = 1
       img.loading = 'eager';
       if (ratio) img.style.aspectRatio = ratio;
       node.replaceWith(img);
-      active.set(index, { img, page, ratio });
+      const entry = { img, page, ratio, failed: false };
+      active.set(index, entry);
+      // A failed page is swapped for the reader's fallback, and a host may recover that same
+      // image in place; the window leaves it alone until it loads again.
+      img.addEventListener('error', () => { entry.failed = true; });
+      img.addEventListener('load', () => { entry.failed = false; });
     };
     return node;
   }
@@ -38,6 +43,7 @@ export function createPageWindow({ createImage, onRelease = () => {}, radius = 1
     update(root, center) {
       // Release before loading, so page jumps cannot double the live image set.
       for (const [index, entry] of active) {
+        if (entry.failed && !entry.img.isConnected) continue;
         if (Math.abs(index - center) > radius || !entry.img.isConnected) release(index, entry, true);
       }
       for (const node of root.querySelectorAll('.reader-page[data-page]')) {
