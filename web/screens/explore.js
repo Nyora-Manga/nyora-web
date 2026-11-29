@@ -21,6 +21,8 @@ import {
   languageOptions, menuSelect,
 } from '../core/ui.js';
 import { store, router } from '../core/store.js';
+import { platform } from '../core/platform.js';
+import { filterLabel } from '../core/source-filter-state.js';
 
 export const meta = { title: 'Explore', nav: true, icon: 'compass', order: 0 };
 
@@ -56,6 +58,10 @@ export function render(view, params) {
     lang: 'all',
     showNsfw: !!prefs.showNsfw,
     mode: 'POPULAR',
+    // Source filters applied to SEARCH (set by the host's filter panel), and the page a load is
+    // fetching; state.page only advances once that page has arrived.
+    browseFilters: [],
+    browseRequestPage: 1,
     query: '',
     entries: [],
     page: 1,
@@ -70,9 +76,11 @@ export function render(view, params) {
   const wantSourceId = params && params.source ? String(params.source) : null;
   if (wantSourceId) {
     state.screen = 'browse';
-    const hit = exploreCache && exploreCache.sourceId === wantSourceId && exploreCache.entries.length;
+    // An empty result (or a cleared search) is restored too, rather than refetched as another view.
+    const hit = exploreCache && exploreCache.sourceId === wantSourceId;
     state.mode = hit ? exploreCache.mode : 'POPULAR';
     state.query = hit ? exploreCache.query : '';
+    state.browseFilters = hit ? structuredClone(exploreCache.browseFilters || []) : [];
     // Keep the source object if we already have it (back-nav); else resolve it
     // once the source list loads (reload / deep link).
     if (!(store.source && store.source.id === wantSourceId)) store.source = null;
@@ -90,7 +98,7 @@ export function render(view, params) {
   function syncExploreCache() {
     if (state.screen === 'browse' && store.source) {
       exploreCache = {
-        sourceId: store.source.id, mode: state.mode, query: state.query,
+        sourceId: store.source.id, mode: state.mode, query: state.query, browseFilters: structuredClone(state.browseFilters),
         entries: state.entries.slice(), page: state.page, hasNext: state.hasNext,
       };
     }
@@ -515,8 +523,17 @@ export function render(view, params) {
     if (!browsePane) return;
     browsePane.replaceChildren();
     browsePane.appendChild(browseHeader());
+    if (state.browseFilters.length) {
+      browsePane.appendChild(el('div', { class: 'browse-filter-summary', 'aria-label': 'Applied filters' },
+        ...state.browseFilters.map((item) => el('span', null,
+          item.name === 'Tags' ? item.value.split(',').length + ' genres included'
+            : item.name === 'Excluded tags' ? item.value.split(',').length + ' genres excluded'
+              : filterLabel(item.name) + ': ' + item.value.split(',').map(filterLabel).join(' · '))),
+        btn('Clear filters', { variant: 'ghost', onClick: () => applySourceFilters([], state.query) })));
+    }
 
-    if (state.mode === 'SEARCH') {
+    // With filters applied, the title search lives in the filter panel.
+    if (state.mode === 'SEARCH' && !state.browseFilters.length) {
       const input = el('input', {
         class: 'field browse-search', type: 'search', placeholder: 'Search this source…', value: state.query,
         onKeydown: (e) => {
@@ -561,10 +578,19 @@ export function render(view, params) {
       pill,
       el('div', { class: 'browse-head-actions' },
         segmented(
-          [{ label: 'Popular', value: 'POPULAR' }, { label: 'Latest', value: 'LATEST' }, { label: 'Search', value: 'SEARCH' }],
+          [{ label: 'Popular', value: 'POPULAR' }, { label: 'Latest', value: 'LATEST' }, { label: state.browseFilters.length ? 'Filtered' : 'Search', value: 'SEARCH' }],
           state.mode,
-          (m) => { if (m === state.mode) return; state.mode = m; state.entries = []; state.browseError = null; loadBrowse(1); renderBrowse(); },
+          (m) => { if (m === state.mode) return; state.mode = m; state.browseFilters = []; state.entries = []; state.browseError = null; loadBrowse(1); renderBrowse(); },
         ),
+        platform.openSourceFilters ? btn(state.browseFilters.length ? `Filter & sort (${state.browseFilters.length})` : 'Filter & sort', {
+          variant: state.browseFilters.length ? 'accent' : 'ghost',
+          onClick: () => {
+            if (store.source) {
+              platform.openSourceFilters({ el, btn, modal, api, source: store.source,
+                filters: state.browseFilters, query: state.mode === 'SEARCH' ? state.query : '', onApply: applySourceFilters });
+            }
+          },
+        }) : null,
         iconBtn('refresh', () => loadBrowse(1, true), 'Refresh'),
       ),
     );
@@ -574,7 +600,7 @@ export function render(view, params) {
     body.replaceChildren();
 
     // Search mode with no query yet -> a gentle prompt, not a void.
-    if (state.mode === 'SEARCH' && !state.query && !state.browseLoading && !state.entries.length && !state.browseError) {
+    if (state.mode === 'SEARCH' && !state.query && !state.browseFilters.length && !state.browseLoading && !state.entries.length && !state.browseError) {
       body.appendChild(emptyState('Type above and press Enter to search.', 'search'));
       return;
     }
@@ -654,21 +680,26 @@ export function render(view, params) {
   async function loadBrowse(page, force = false) {
     const src = store.source;
     if (!src) return;
-    if (state.mode === 'SEARCH' && !state.query) { renderBrowse(); return; }
+    if (state.mode === 'SEARCH' && !state.query && !state.browseFilters.length) {
+      // Clearing the search drops any request still in flight and remembers the cleared search.
+      ++state.browseToken; state.browseLoading = false; state.hasNext = false; syncExploreCache(); renderBrowse(); return;
+    }
     const token = ++state.browseToken;
-    state.page = page;
     state.browseLoading = true;
+    state.browseRequestPage = page;
+    if (page === 1) state.hasNext = false;
     state.browseError = null;
     if (page === 1 && !force) state.entries = [];
     renderBrowse();
     try {
       let res;
       if (state.mode === 'LATEST') res = await api.latest(src.id, page);
-      else if (state.mode === 'SEARCH') res = await api.search(src.id, state.query, page);
+      else if (state.mode === 'SEARCH') res = await api.search(src.id, state.query, page, state.browseFilters);
       else res = await api.popular(src.id, page);
       if (token !== state.browseToken) return;
       const got = (res && res.entries) || [];
       state.entries = page === 1 ? got : state.entries.concat(got);
+      state.page = page;
       state.hasNext = !!(res && res.hasNextPage);
       state.browseLoading = false;
       renderBrowse();
@@ -679,6 +710,17 @@ export function render(view, params) {
       state.browseError = friendlyBrowseError(e && e.message);
       renderBrowse();
     }
+  }
+
+  // Apply filters (and a title search) from the host's filter panel, starting over at page 1.
+  function applySourceFilters(filters, query) {
+    if (!root.isConnected) return;
+    state.browseFilters = structuredClone(filters);
+    state.query = query;
+    state.mode = filters.length || query ? 'SEARCH' : 'POPULAR';
+    state.entries = []; state.page = 1; state.hasNext = false;
+    syncExploreCache();
+    loadBrowse(1);
   }
 
   // Map raw helper/upstream errors (e.g. ". Status=403, URL=[https://…]") to a

@@ -10,6 +10,10 @@ export const platform = {
   async mutate(operation) {
     return operation();
   },
+  // Opens a source's filter & sort panel: ({ el, btn, modal, api, source, filters, query, onApply })
+  // where onApply(filters, query) runs the filtered search. The browser has no panel, so Explore
+  // shows no Filter & sort button.
+  openSourceFilters: null,
 };
 
 export default platform;
