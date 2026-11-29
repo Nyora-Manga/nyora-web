@@ -24,7 +24,7 @@ import { store, router } from '../core/store.js';
 import { platform } from '../core/platform.js';
 import { filterLabel } from '../core/source-filter-state.js';
 
-export const meta = { title: 'Explore', nav: true, icon: 'compass', order: 0 };
+export const meta = { title: platform.readingRoom ? 'Sources' : 'Explore', nav: true, icon: 'compass', order: 0 };
 
 const LAST_SOURCE_KEY = 'nyora.explore.lastSource';
 const MOBILE_MQ = '(max-width: 760px)';
@@ -55,6 +55,7 @@ export function render(view, params) {
     sourcesLoading: true,
     sourcesError: null,
     filter: '',
+    pinnedOnly: false,
     lang: 'all',
     showNsfw: !!prefs.showNsfw,
     mode: 'POPULAR',
@@ -192,6 +193,7 @@ export function render(view, params) {
   }
 
   function sourcesSection() {
+    if (platform.readingRoom) return readingRoomSourcesSection();
     const wrap = el('div', { class: 'explore-sources' });
     const { el: langSel, langCount } = buildLangSelect(renderLanding);
     const actions = [btn('Catalog', { variant: 'ghost', icon: 'download', onClick: openExtensions })];
@@ -242,6 +244,52 @@ export function render(view, params) {
     return wrap;
   }
 
+  // Reading Room: one searchable list, grouped into pinned and other sources, repainted in place
+  // so the search field keeps focus while typing.
+  function readingRoomSourcesSection() {
+    const wrap = el('div', { class: 'explore-sources reading-room-sources' });
+    const body = el('div', { class: 'explore-sources-body' });
+    const count = el('span', { class: 'reading-source-count', role: 'status', 'aria-live': 'polite' });
+    const search = el('input', {
+      class: 'input reading-source-search', type: 'search', placeholder: 'Search sources',
+      'aria-label': 'Search sources', value: state.filter,
+      onInput: (event) => { state.filter = event.target.value; paintSources(); },
+    });
+    const { el: langSel, langCount } = buildLangSelect(renderLanding);
+    const pinned = btn('Pinned only', {
+      variant: 'ghost',
+      onClick: () => {
+        state.pinnedOnly = !state.pinnedOnly;
+        pinned.setAttribute('aria-pressed', String(state.pinnedOnly));
+        paintSources();
+      },
+    });
+    pinned.setAttribute('aria-pressed', String(!!state.pinnedOnly));
+    wrap.append(sectionHeader('Sources', btn('Source catalog', { variant: 'ghost', onClick: openExtensions })),
+      el('p', { class: 'reading-room-intro' }, 'Find a source, then explore its collection. Pin your favourites to keep them close.'),
+      el('div', { class: 'reading-source-toolbar' }, search, langCount > 1 ? langSel : null, pinned), count, body);
+    function paintSources() {
+      body.replaceChildren();
+      count.textContent = '';
+      if (state.sourcesLoading) { body.append(el('div', { class: 'center', style: { padding: '32px 0' } }, spinner())); return; }
+      if (state.sourcesError) { body.append(errorBox(state.sourcesError), btn('Retry', { variant: 'ghost', onClick: () => loadSources() })); return; }
+      if (!installedVisible().length) { body.append(emptyState('No sources installed yet.', 'compass'), btn('Open catalog', { variant: 'accent', onClick: openExtensions })); return; }
+      const shown = filteredSources().filter((source) => !state.pinnedOnly || source.isPinned);
+      count.textContent = shown.length + ' source' + (shown.length === 1 ? '' : 's');
+      if (!shown.length) { body.append(emptyState('No sources match these filters. Try another name or language.', 'compass')); return; }
+      const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
+      for (const [label, group] of [['Pinned sources', shown.filter((source) => source.isPinned)], ['All sources', shown.filter((source) => !source.isPinned)]]) {
+        if (!group.length) continue;
+        body.append(el('h2', { class: 'reading-source-group' }, label));
+        const grid = el('div', { class: 'source-grid' });
+        for (const source of group.sort(byName)) grid.append(sourceTile(source));
+        body.append(grid);
+      }
+    }
+    paintSources();
+    return wrap;
+  }
+
   function sourceTile(src) {
     const pinBtn = iconBtn('pin', (e) => { e.stopPropagation(); togglePin(src); }, src.isPinned ? 'Unpin source' : 'Pin source');
     pinBtn.classList.add('source-tile-pin');
@@ -251,7 +299,7 @@ export function render(view, params) {
       role: 'button', tabindex: '0',
       title: src.name || 'Source',
       onClick: () => selectSource(src),
-      onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectSource(src); } },
+      onKeydown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectSource(src); } },
     },
       pinBtn,
       medallion(src, 'source-tile-badge' + (src.isPinned ? ' pinned' : '')),
@@ -386,12 +434,12 @@ export function render(view, params) {
   function openExtensions() {
     const listWrap = el('div', { class: 'list ext-list' });
     const searchInput = el('input', {
-      class: 'field ext-search', type: 'search', placeholder: 'Search extensions…',
+      class: 'field ext-search', type: 'search', placeholder: platform.readingRoom ? 'Search sources…' : 'Search extensions…', 'aria-label': 'Search source catalog',
     });
     let catLang = 'all';
     let langSelect = null; // menuSelect trigger, mounted in the toolbar once ≥2 languages are known
     const toolbar = el('div', { class: 'ext-toolbar' }, searchInput);
-    modal({ title: 'Catalog', body: el('div', { class: 'ext-sheet' }, toolbar, listWrap) });
+    modal({ title: platform.readingRoom ? 'Source catalog' : 'Catalog', body: el('div', { class: 'ext-sheet' }, toolbar, listWrap) });
 
     let entries = [];
     let extToken = 0;

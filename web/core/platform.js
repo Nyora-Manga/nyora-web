@@ -18,6 +18,10 @@ export const platform = {
   readerVerticalPages: false,
   // Offer a translation-branch picker on a manga's chapter list when it has several branches.
   chapterBranchPicker: false,
+  // The desktop's Reading Room presentation: Sources and Source catalog naming, a searchable source
+  // list with a pinned-only filter, two-column Settings with a live appearance preview, chapter
+  // search on a manga, a quieter Downloads page and guided empty / error states on Discover.
+  readingRoom: false,
 };
 
 export default platform;

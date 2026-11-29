@@ -79,10 +79,17 @@ function buildStorageStrip() {
         sub,
       ),
     ),
-    el('div', { class: 'dl-storage-actions' }, clearDone, clearAll),
+    platform.readingRoom
+      ? el('details', { class: 'dl-storage-actions reading-download-actions' }, el('summary', null, 'Manage downloads'), el('div', { class: 'reading-download-menu' }, clearDone, clearAll))
+      : el('div', { class: 'dl-storage-actions' }, clearDone, clearAll),
   );
   const refresh = () => {
     const c = downloads.counts();
+    if (platform.readingRoom) {
+      // Nothing stored: no strip; nothing finished: nothing to clear.
+      node.hidden = !downloads.list().length;
+      clearDone.hidden = !downloads.list().some((job) => ['COMPLETED', 'FAILED', 'CANCELLED'].includes(job.status));
+    }
     const parts = [];
     if (c.completed) parts.push(`${c.completed} chapter${c.completed === 1 ? '' : 's'}`);
     parts.push(fmtBytes(c.totalBytes));
@@ -195,9 +202,20 @@ function paintControlledQueue(view, host) {
     controls.append(control(`Retry failed (${ordinaryFailed.length})`, 'retry-failed', () => downloads.retryFailed(),
       (result) => toast(result.requeued ? `Queued ${result.requeued} failed chapters` : 'No failed chapters to retry')));
   }
-  fragment.append(controls, el('p', { class: 'download-queue-guidance', role: 'status' },
+  // An empty queue has nothing to pause or retry.
+  if (rows.length) fragment.append(controls, el('p', { class: 'download-queue-guidance', role: 'status' },
     paused ? 'Queue paused. Current chapters finish; queued chapters wait until you resume.' : 'Pausing lets current chapters finish and holds queued chapters.'));
-  if (!rows.length) fragment.append(emptyState('No downloads yet — open a manga and tap Download.', 'download'));
+  if (!rows.length && platform.readingRoom) {
+    if (!downloads.error()) {
+      const browse = btn('Browse library', { variant: 'accent', onClick: () => router.navigate('library') });
+      browse.dataset.downloadQueueAction = 'browse-library';
+      fragment.append(el('section', { class: 'reading-room-empty' },
+        el('div', { class: 'reading-room-empty-icon', 'aria-hidden': 'true' }, '↓'),
+        el('h2', null, 'Ready for offline reading'),
+        el('p', null, 'Download chapters from a title in your library. They’ll be ready here when you need them.'),
+        browse));
+    }
+  } else if (!rows.length) fragment.append(emptyState('No downloads yet — open a manga and tap Download.', 'download'));
   const groups = [['RUNNING', 'Running'], ['QUEUED', paused ? 'Queued · paused' : 'Queued'], ['FAILED', 'Failed'], ['COMPLETED', 'Completed'], ['CANCELLED', 'Cancelled']];
   for (const [status, title] of groups) {
     const group = rows.filter((job) => job.status === status);

@@ -317,7 +317,8 @@ function buildDetails(view, sid, url, manga, chapters, params) {
 
   // ── RIGHT: chapters ───────────────────────────────────────────────────────
   // branch: the translation branch shown, or null for every branch.
-  const state2 = { filter: 'all', sortKey: 'number', asc: false, branch: null };
+  // query: the chapter search (Reading Room hosts show the field).
+  const state2 = { filter: 'all', sortKey: 'number', asc: false, branch: null, query: '' };
   const inBranch = (c) => state2.branch === null || chapterBranch(c) === state2.branch;
   const listHost = el('ul', { class: 'd2-chapter-list' });
   const countEl = el('span', { class: 'd2-count' });
@@ -345,10 +346,18 @@ function buildDetails(view, sid, url, manga, chapters, params) {
     let list = sorted();
     if (state2.filter === 'unread') list = list.filter((c) => !isRead(c));
     else if (state2.filter === 'downloaded') list = list.filter((c) => { const s = downloads.statusOf(sid, c.url); return s && s.status === 'COMPLETED'; });
+    const query = state2.query.trim().toLocaleLowerCase();
+    if (query) {
+      list = list.filter((chapter) => {
+        const originalIndex = readingOrder.length - 1 - readingOrder.indexOf(chapter);
+        return fmt.chapterTitle(chapter, originalIndex).toLocaleLowerCase().includes(query)
+          || String(chapter.number ?? '').toLocaleLowerCase().includes(query);
+      });
+    }
     const visible = readingOrder.filter(inBranch);
     const unread = visible.filter((c) => !isRead(c)).length;
-    countEl.textContent = `${visible.length} chapters · ${unread} unread`;
-    if (!list.length) { listHost.appendChild(emptyState(state2.filter === 'unread' ? 'All caught up.' : 'Nothing here.')); return; }
+    countEl.textContent = query ? `${list.length} matching · ${readingOrder.length} chapters` : `${visible.length} chapters · ${unread} unread`;
+    if (!list.length) { listHost.appendChild(emptyState(query ? 'No chapters match this search and filter.' : state2.filter === 'unread' ? 'All caught up.' : 'Nothing here.')); return; }
     for (const c of list) {
       const oldestIdx = readingOrder.length - 1 - readingOrder.indexOf(c);
       listHost.appendChild(buildChapterRow(ctx, c, oldestIdx));
@@ -384,11 +393,17 @@ function buildDetails(view, sid, url, manga, chapters, params) {
   }, el('option', { value: 'all' }, 'All translations'), ...branches.map((branch, index) => el('option', { value: String(index) }, branch || 'Default translation')));
   branchSelect.hidden = branches.length < 2;
 
+  const chapterSearch = el('input', {
+    class: 'input reading-chapter-search', type: 'search', placeholder: 'Search chapters',
+    'aria-label': 'Search chapters', value: state2.query,
+    onInput: (event) => { state2.query = event.target.value; renderRows(); },
+  });
   const chapters2 = el('div', { class: 'd2-chapters' },
     el('div', { class: 'd2-toolbar' },
       el('div', { class: 'd2-toolbar-l' }, el('h2', null, 'Chapters'), countEl),
       el('div', { class: 'd2-toolbar-r' }, platform.chapterBranchPicker ? branchSelect : null, markAllBtn, filterBtn, sortBtn),
     ),
+    platform.readingRoom ? el('div', { class: 'reading-chapter-searchbar' }, chapterSearch) : null,
     el('div', { class: 'd2-chapter-scroll' }, listHost),
   );
 

@@ -115,6 +115,7 @@ test('an empty or unloaded controlled queue says so and offers a reload', async 
   paintQueue({}, target);
   assert.match(text(target), /Native store is unavailable/);
   assert.match(text(target), /No downloads yet/);
+  assert.doesNotMatch(text(target), /Pause queue/, 'an empty queue has nothing to pause');
   await button(target, 'Retry loading downloads').props.onClick();
   assert.equal(hydrated, 1);
   assert.doesNotMatch(text(target), /Native store is unavailable/);

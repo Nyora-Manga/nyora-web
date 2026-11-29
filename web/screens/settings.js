@@ -121,6 +121,7 @@ const EXP_CHILDREN = {
 };
 
 export function render(view, params) {
+  if (platform.readingRoom) { renderReadingRoom(view, params); return; }
   view.replaceChildren();
   const s = params && params.s;
   const sub = params && params.sub;
@@ -156,9 +157,45 @@ export function render(view, params) {
   view.append(section.build());
 }
 
+// Reading Room: categories beside the open section (Appearance by default), always visible.
+function renderReadingRoom(view, params) {
+  view.replaceChildren();
+  const s = params && params.s;
+  const sub = params && params.sub;
+  const section = SECTIONS.find((item) => item.id === (s || 'appearance'));
+  if (!section) { router.navigate('settings'); return; }
+  view.append(sectionHeader('Settings'));
+  const list = el('nav', { class: 'settings-nav reading-settings-categories', 'aria-label': 'Settings categories' });
+  for (const item of SECTIONS) {
+    const row = navRow(item.name, item.sub, item.icon, () => router.navigate('settings', { s: item.id }));
+    if (item.id === section.id) { row.classList.add('is-current'); row.setAttribute('aria-current', 'page'); }
+    list.append(row);
+  }
+  const detail = el('div', { class: 'reading-settings-detail' });
+  const layout = el('div', { class: 'reading-settings-layout' + (s ? ' has-selection' : ' is-hub') }, list, detail);
+  view.append(layout);
+  if (s === 'experimental' && sub && EXP_CHILDREN[sub]) {
+    const child = EXP_CHILDREN[sub];
+    const back = iconBtn('back', () => router.navigate('settings', { s: 'experimental' }), 'Back to Experimental');
+    detail.append(el('div', { class: 'settings-subheader reading-settings-nested' }, back, el('h1', null, child.name)));
+    if (store.get().experimental !== true) detail.append(el('p', { class: 'exp-hint' }, 'Enable experimental features to use this.'));
+    detail.append(child.build());
+    return;
+  }
+  const back = iconBtn('back', () => router.navigate('settings'), 'Back to settings');
+  detail.append(el('div', { class: 'settings-subheader' }, back, el('h1', null, section.name)), section.build());
+}
+
 function buildAppearance() {
   const prefs = store.get();
   const section = el('section', { class: 'settings-section' });
+  if (platform.readingRoom) {
+    section.append(el('aside', { class: 'reading-appearance-preview', 'aria-label': 'Live appearance preview' },
+      el('span', { class: 'reading-preview-marker', 'aria-hidden': 'true' }),
+      el('span', { class: 'reading-preview-label' }, 'LIVE PREVIEW'),
+      el('h3', null, 'Your reading room'),
+      el('p', null, 'A little space for your next chapter.')));
+  }
   section.append(settingRow('Theme', 'System follows your OS setting and switches live.',
     segmented([{ value: 'SYSTEM', label: 'System' }, { value: 'DARK', label: 'Dark' }, { value: 'LIGHT', label: 'Light' }],
       ['SYSTEM', 'LIGHT', 'DARK'].includes(prefs.appearance) ? prefs.appearance : 'DARK',
