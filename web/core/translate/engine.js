@@ -90,7 +90,7 @@ const stripHtml = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g
 const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 async function mangaBakaResolve(q) {
-  const res = await fetch(`https://api.mangabaka.dev/v1/series/search?q=${encodeURIComponent(q)}&limit=1`,
+  const res = await fetch(`https://api.mangabaka.org/v1/series/search?q=${encodeURIComponent(q)}&limit=1`,
     { headers: { Accept: 'application/json' } });
   const item = ((await res.json()) || {}).data?.[0];
   if (!item) return null;

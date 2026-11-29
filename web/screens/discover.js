@@ -260,7 +260,7 @@ async function fetchAnilistFeed() {
 
 
 // ---- MangaBaka fallback (only used when AniList is unreachable) -------------
-const MB_SEARCH = 'https://api.mangabaka.dev/v1/series/search';
+const MB_SEARCH = 'https://api.mangabaka.org/v1/series/search';
 const MB_TOKENS = ['a', 'e', 'o', 'the'];
 const MB_TYPES = ['manga', 'manhwa', 'manhua'];
 

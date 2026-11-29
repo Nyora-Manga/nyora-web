@@ -34,7 +34,7 @@ export const meta = {
 
 // Backed by the MangaBaka database (search-first, permissive CORS). We fetch a
 // broad manga search and rank it client-side by popularity to build the grid.
-const MB_SEARCH = 'https://api.mangabaka.dev/v1/series/search';
+const MB_SEARCH = 'https://api.mangabaka.org/v1/series/search';
 
 function mbPopularity(it) {
   const p = it && it.popularity && it.popularity.global;
