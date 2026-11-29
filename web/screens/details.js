@@ -9,6 +9,8 @@ import { router, store } from '../core/store.js';
 import library from '../core/library.js';
 import { downloads } from '../core/downloads.js';
 import tracking from '../core/tracking.js';
+import { platform } from '../core/platform.js';
+import { chapterBranch } from '../core/chapter-branches.js';
 
 export const meta = { title: 'Details', nav: false, icon: 'info', order: 99 };
 
@@ -180,13 +182,13 @@ function buildDetails(view, sid, url, manga, chapters, params) {
     if (Number.isFinite(lastNum)) {
       return (c) => {
         const n = Number(c.number);
-        return Number.isFinite(n) ? n <= lastNum : false;
+        return chapterBranch(c) === chapterBranch(last) && Number.isFinite(n) ? n <= lastNum : false;
       };
     }
     // No usable numbers — fall back to position within reading order (oldest =
     // last element), marking the last-read chapter and everything older read.
     const lastIdx = readingOrder.indexOf(last);
-    return (c) => readingOrder.indexOf(c) >= lastIdx;
+    return (c) => chapterBranch(c) === chapterBranch(last) && readingOrder.indexOf(c) >= lastIdx;
   }
   let isDerived = derivedRead();
   function isRead(c) {
@@ -203,7 +205,7 @@ function buildDetails(view, sid, url, manga, chapters, params) {
   function markPreviousRead(c) {
     const n = Number(c.number) || 0;
     for (const x of ascByNumber) {
-      if ((Number(x.number) || 0) <= n) { overrides.read.add(x.url); overrides.unread.delete(x.url); }
+      if (chapterBranch(x) === chapterBranch(c) && (Number(x.number) || 0) <= n) { overrides.read.add(x.url); overrides.unread.delete(x.url); }
     }
     saveOverrides(mangaId, overrides);
   }
@@ -259,9 +261,10 @@ function buildDetails(view, sid, url, manga, chapters, params) {
   paintFav();
 
   const downloadAllBtn = btn('Download', { variant: 'ghost', icon: 'download' });
-  downloadAllBtn.addEventListener('click', () => openDownloadDialog(sid, url, mangaId, title, chapters));
+  downloadAllBtn.addEventListener('click', () => openDownloadDialog(sid, url, mangaId, title, chapters.filter(inBranch)));
 
-  const cta = buildCTA(sid, url, mangaId, chapters, ascByNumber, isRead);
+  // The start-reading button, in a wrapper the branch picker refills for the chosen branch.
+  const cta = el('div', { class: 'chapter-branch-cta' }, buildCTA(sid, url, mangaId, chapters, ascByNumber, isRead));
 
   const descText = plainText(manga.description);
   let descNode;
@@ -313,7 +316,9 @@ function buildDetails(view, sid, url, manga, chapters, params) {
   );
 
   // ── RIGHT: chapters ───────────────────────────────────────────────────────
-  const state2 = { filter: 'all', sortKey: 'number', asc: false };
+  // branch: the translation branch shown, or null for every branch.
+  const state2 = { filter: 'all', sortKey: 'number', asc: false, branch: null };
+  const inBranch = (c) => state2.branch === null || chapterBranch(c) === state2.branch;
   const listHost = el('ul', { class: 'd2-chapter-list' });
   const countEl = el('span', { class: 'd2-count' });
 
@@ -325,7 +330,7 @@ function buildDetails(view, sid, url, manga, chapters, params) {
   };
 
   function sorted() {
-    let list = ascByNumber.slice();
+    let list = ascByNumber.filter(inBranch);
     if (state2.sortKey === 'date') {
       list.sort((a, b) => (Number(a.uploadDate) || 0) - (Number(b.uploadDate) || 0));
     }
@@ -340,8 +345,9 @@ function buildDetails(view, sid, url, manga, chapters, params) {
     let list = sorted();
     if (state2.filter === 'unread') list = list.filter((c) => !isRead(c));
     else if (state2.filter === 'downloaded') list = list.filter((c) => { const s = downloads.statusOf(sid, c.url); return s && s.status === 'COMPLETED'; });
-    const unread = unreadCount();
-    countEl.textContent = `${readingOrder.length} chapters · ${unread} unread`;
+    const visible = readingOrder.filter(inBranch);
+    const unread = visible.filter((c) => !isRead(c)).length;
+    countEl.textContent = `${visible.length} chapters · ${unread} unread`;
     if (!list.length) { listHost.appendChild(emptyState(state2.filter === 'unread' ? 'All caught up.' : 'Nothing here.')); return; }
     for (const c of list) {
       const oldestIdx = readingOrder.length - 1 - readingOrder.indexOf(c);
@@ -366,10 +372,22 @@ function buildDetails(view, sid, url, manga, chapters, params) {
     { label: 'Mark all as unread', onClick: () => { for (const c of readingOrder) setRead(c, false); renderRows(); toast('Marked all unread'); } },
   ], r.left, r.bottom + 6); }, 'Mark');
 
+  const branches = [...new Set(chapters.map(chapterBranch))];
+  const branchSelect = el('select', {
+    class: 'input chapter-branch-select', 'aria-label': 'Chapter branch',
+    onChange: (event) => {
+      state2.branch = event.target.value === 'all' ? null : branches[Number(event.target.value)];
+      renderRows();
+      const selected = chapters.filter(inBranch);
+      cta.replaceChildren(buildCTA(sid, url, mangaId, selected, ascByNumber.filter((c) => selected.includes(c)), isRead));
+    },
+  }, el('option', { value: 'all' }, 'All translations'), ...branches.map((branch, index) => el('option', { value: String(index) }, branch || 'Default translation')));
+  branchSelect.hidden = branches.length < 2;
+
   const chapters2 = el('div', { class: 'd2-chapters' },
     el('div', { class: 'd2-toolbar' },
       el('div', { class: 'd2-toolbar-l' }, el('h2', null, 'Chapters'), countEl),
-      el('div', { class: 'd2-toolbar-r' }, markAllBtn, filterBtn, sortBtn),
+      el('div', { class: 'd2-toolbar-r' }, platform.chapterBranchPicker ? branchSelect : null, markAllBtn, filterBtn, sortBtn),
     ),
     el('div', { class: 'd2-chapter-scroll' }, listHost),
   );

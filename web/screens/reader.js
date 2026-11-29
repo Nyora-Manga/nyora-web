@@ -44,6 +44,8 @@ import {
   promptDialog, chip,
 } from '../core/ui.js';
 import { store, router } from '../core/store.js';
+import { platform } from '../core/platform.js';
+import { chaptersForBranch } from '../core/chapter-branches.js';
 import library from '../core/library.js';
 import tracking from '../core/tracking.js';
 import { translatePage, onTranslatorStatus } from '../core/translate/engine.js';
@@ -53,9 +55,13 @@ import { colorizePage, onColorizeStatus, clearColorizeCache, colorizeModelReady,
 import { pageMetrics, pagePriority } from './reader/viewport-priority.js';
 import { createAutoScroll } from './reader/auto-scroll.js';
 import { createPresentation, keepScreenAwake } from './reader/presentation.js';
+import { nearestSlide } from './reader/slides.js';
 import { getLocalReader } from '../core/local-reader.js';
 
 export const meta = { title: 'Reader', nav: false, icon: 'library', order: 99 };
+
+// The reading modes a title's saved override may pick.
+const READER_MODES = ['WEBTOON', 'PAGED', 'PAGED_RTL', ...(platform.readerVerticalPages ? ['VERTICAL'] : [])];
 
 // Turn an internal error into something a reader should see — never the raw
 // "Unsupported source: ASURASCANS_US" / MangaSourceRef developer jargon.
@@ -458,7 +464,8 @@ export function render(view, params) {
         }
       } catch { /* history unavailable — keep what we have */ }
     }
-    st.chapters = (details && details.chapters) || st.chapters || [];
+    // Previous / next chapter stay in the open chapter's translation branch.
+    st.chapters = chaptersForBranch((details && details.chapters) || st.chapters || [], st.chapterUrl);
     st.index = st.chapters.findIndex((c) => c.url === st.chapterUrl);
     if (st.index < 0) st.index = 0;
   }
@@ -500,7 +507,7 @@ export function render(view, params) {
           invert: Number(p.invert) || 0,
           palette: p.palette || '',
         };
-        if (p.readerMode && ['WEBTOON', 'PAGED', 'PAGED_RTL'].includes(p.readerMode)) mode = p.readerMode;
+        if (p.readerMode && READER_MODES.includes(p.readerMode)) mode = p.readerMode;
         if (p.readerFit && ['WIDTH', 'HEIGHT'].includes(p.readerFit)) fit = p.readerFit;
         if (typeof p.prefetch === 'boolean') prefetch = p.prefetch;
         if (p.webtoonWidth) webtoonWidth = clampWidth(p.webtoonWidth);
@@ -1294,7 +1301,7 @@ export function render(view, params) {
       // viewport slide. Native swipe + momentum on touch; RTL handled by dir.
       const rtl = mode === 'PAGED_RTL';
       const track = el('div', {
-        class: 'reader-paged-track' + (fit === 'HEIGHT' ? ' fit-height' : ' fit-width'),
+        class: 'reader-paged-track' + (mode === 'VERTICAL' ? ' vertical' : '') + (fit === 'HEIGHT' ? ' fit-height' : ' fit-width'),
       });
       if (rtl) track.dir = 'rtl';
       st.pages.forEach((p, i) => {
@@ -1310,7 +1317,7 @@ export function render(view, params) {
         right.addEventListener('click', (e) => { e.stopPropagation(); pageStep(rtl ? -1 : 1); });
         zones.push(left, right);
       }
-      const stage = el('div', { class: 'reader-paged' }, track, ...zones);
+      const stage = el('div', { class: 'reader-paged' + (mode === 'VERTICAL' ? ' vertical' : '') }, track, ...zones);
       // Update currentPage from whichever slide is snapped under the centre.
       let raf = null;
       track.addEventListener('scroll', () => {
@@ -1472,7 +1479,7 @@ export function render(view, params) {
     if (zoomReset) zoomReset();   // leave zoom before turning the page
     const slide = track.children[i];
     if (!slide) return;
-    slide.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', inline: 'center', block: 'nearest' });
+    slide.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', inline: 'center', block: mode === 'VERTICAL' ? 'center' : 'nearest' });
     preloadAround(i);
   }
 
@@ -1499,17 +1506,10 @@ export function render(view, params) {
     }
   }
 
-  // Which slide is centred → currentPage. getBoundingClientRect is physical so
-  // this works identically for LTR and RTL.
+  // Which slide is centred → currentPage (slide i shows page i).
   function updatePagedCurrent(track) {
     const r = track.getBoundingClientRect();
-    const mid = r.left + r.width / 2;
-    let best = st.currentPage; let bestDist = Infinity;
-    for (const slide of track.children) {
-      const sr = slide.getBoundingClientRect();
-      const d = Math.abs((sr.left + sr.width / 2) - mid);
-      if (d < bestDist) { bestDist = d; best = Number(slide.dataset.page); }
-    }
+    const best = nearestSlide(r, [...track.children].map((slide) => slide.getBoundingClientRect()), mode === 'VERTICAL');
     if (best !== st.currentPage) {
       st.currentPage = best;
       if (zoomReset) zoomReset();
@@ -1683,7 +1683,7 @@ export function render(view, params) {
       $$('.reader-page', view).forEach((img) => { img.style.filter = f; });
     }
     const modeSeg = segmented(
-      [{ label: 'Standard', value: 'PAGED' }, { label: 'RTL', value: 'PAGED_RTL' }, { label: 'Webtoon', value: 'WEBTOON' }],
+      [{ label: 'Standard', value: 'PAGED' }, { label: 'RTL', value: 'PAGED_RTL' }, ...(platform.readerVerticalPages ? [{ label: 'Vertical', value: 'VERTICAL' }] : []), { label: 'Webtoon', value: 'WEBTOON' }],
       mode, (v) => setMode(v),
     );
     const fitSeg = segmented(

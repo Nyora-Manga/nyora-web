@@ -981,6 +981,7 @@ body[data-route="details"] .view > .details { height: 100%; min-height: 0; }
 .d2-meta { display: flex; flex-wrap: wrap; gap: 6px; }
 .d2-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .d2-actions .d2-cta { flex: 1 1 auto; min-width: 140px; }
+.chapter-branch-cta { display: contents; }
 .d2-actions-sub { gap: 8px; }
 .d2-desc { color: var(--text-dim); line-height: 1.6; white-space: pre-line; margin: 0; font-size: 13.5px; }
 .d2-desc.clamp { display: -webkit-box; -webkit-line-clamp: 5; line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }

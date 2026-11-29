@@ -14,6 +14,10 @@ export const platform = {
   // where onApply(filters, query) runs the filtered search. The browser has no panel, so Explore
   // shows no Filter & sort button.
   openSourceFilters: null,
+  // Offer the Vertical pages reading mode (a paged reader that snaps top to bottom).
+  readerVerticalPages: false,
+  // Offer a translation-branch picker on a manga's chapter list when it has several branches.
+  chapterBranchPicker: false,
 };
 
 export default platform;

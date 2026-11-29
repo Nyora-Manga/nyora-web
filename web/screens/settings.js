@@ -10,6 +10,7 @@ import {
 import {
   store, router, COLOR_SCHEMES, resolveAccent, detectBrowserAccent,
 } from '../core/store.js';
+import { platform } from '../core/platform.js';
 import sync from '../core/sync.js';
 import tracking from '../core/tracking.js';
 import { showPreferences } from './welcome.js';
@@ -271,7 +272,7 @@ function buildReader() {
   const prefs = store.get();
   const r = prefs.reader || {};
   const section = el('section', { class: 'settings-section' });
-  section.append(settingRow('Default reading mode', 'New manga open in this mode; each title remembers its own override.', segmented([{ value: 'WEBTOON', label: 'Webtoon' }, { value: 'PAGED', label: 'Paged' }, { value: 'PAGED_RTL', label: 'Paged RTL' }], r.mode, (v) => store.set({ reader: { mode: v } }))));
+  section.append(settingRow('Default reading mode', 'New manga open in this mode; each title remembers its own override.', segmented([{ value: 'WEBTOON', label: 'Webtoon' }, { value: 'PAGED', label: 'Paged' }, { value: 'PAGED_RTL', label: 'Paged RTL' }, ...(platform.readerVerticalPages ? [{ value: 'VERTICAL', label: 'Vertical pages' }] : [])], r.mode, (v) => store.set({ reader: { mode: v } }))));
   section.append(settingRow('Image fit', null, segmented([{ value: 'WIDTH', label: 'Width' }, { value: 'HEIGHT', label: 'Height' }], r.fit, (v) => store.set({ reader: { fit: v } }))));
   section.append(settingRow('Prefetch next chapter', 'Preload the next chapter’s pages for seamless chapter turns.', switchToggle(r.prefetch, (v) => store.set({ reader: { prefetch: v } }))));
 
