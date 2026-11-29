@@ -143,6 +143,7 @@ function renderReadingRoom(view, params) {
 function buildAppearance() {
   const prefs = store.get();
   const section = el('section', { class: 'settings-section' });
+<<<<<<< ours
   if (wideLayout()) {
     section.append(el('aside', { class: 'reading-appearance-preview', 'aria-label': 'Live appearance preview' },
       el('span', { class: 'reading-preview-marker', 'aria-hidden': 'true' }),
@@ -150,6 +151,13 @@ function buildAppearance() {
       el('h3', null, 'Your reading room'),
       el('p', null, 'A little space for your next chapter.')));
   }
+||||||| base
+=======
+  section.append(settingRow('Layout', '',
+    segmented([{ value: 'AUTO', label: 'Automatic' }, { value: 'STANDARD', label: 'Standard' }, { value: 'IOS_GLASS', label: 'Glass' }],
+      ['AUTO', 'STANDARD', 'IOS_GLASS'].includes(prefs.interfaceLayout) ? prefs.interfaceLayout : 'AUTO',
+      (value) => store.set({ interfaceLayout: value }))));
+>>>>>>> theirs
   section.append(settingRow('Theme', 'System follows your OS setting and switches live.',
     segmented([{ value: 'SYSTEM', label: 'System' }, { value: 'DARK', label: 'Dark' }, { value: 'LIGHT', label: 'Light' }],
       ['SYSTEM', 'LIGHT', 'DARK'].includes(prefs.appearance) ? prefs.appearance : 'DARK',

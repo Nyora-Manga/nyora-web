@@ -29,10 +29,11 @@ export function createPageWindow({ createImage, onRelease = () => {}, radius = 1
 
   function release(index, entry, keepSlot) {
     const { img, page, ratio } = entry;
+    const node = img.isConnected ? img : img.__pageFallback;
     onRelease(img);
     const measured = img.naturalWidth && img.naturalHeight
       ? `${img.naturalWidth} / ${img.naturalHeight}` : ratio;
-    if (keepSlot && img.isConnected) img.replaceWith(placeholder(page, index, measured));
+    if (keepSlot && node?.isConnected) node.replaceWith(placeholder(page, index, measured));
     // Release/cancel the original resource without invoking its error fallback.
     img.src = EMPTY_IMAGE;
     active.delete(index);
@@ -43,8 +44,15 @@ export function createPageWindow({ createImage, onRelease = () => {}, radius = 1
     update(root, center) {
       // Release before loading, so page jumps cannot double the live image set.
       for (const [index, entry] of active) {
+<<<<<<< web/screens/reader/page-window.js
         if (entry.failed && !entry.img.isConnected) continue;
         if (Math.abs(index - center) > radius || !entry.img.isConnected) release(index, entry, true);
+||||||| /private/tmp/claude-501/-Users-hasanraza-Desktop-kotatsu-Nyora/c2fa1c75-3f12-4b84-988f-682e554372e9/scratchpad/wip-backup/pw-base.js
+        if (Math.abs(index - center) > radius || !entry.img.isConnected) release(index, entry, true);
+=======
+        const attached = entry.img.isConnected || entry.img.__pageFallback?.isConnected;
+        if (Math.abs(index - center) > radius || !attached) release(index, entry, true);
+>>>>>>> /private/tmp/claude-501/-Users-hasanraza-Desktop-kotatsu-Nyora/c2fa1c75-3f12-4b84-988f-682e554372e9/scratchpad/wip-backup/pw-user.js
       }
       for (const node of root.querySelectorAll('.reader-page[data-page]')) {
         if (Math.abs(Number(node.dataset.page) - center) <= radius) node.__loadPage?.();

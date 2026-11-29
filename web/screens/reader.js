@@ -54,6 +54,7 @@ import { attachOverlay } from '../core/translate/overlay.js';
 import { TL_LANGS, TL_SOURCES } from '../core/translate/mt.js';
 import { colorizePage, onColorizeStatus, clearColorizeCache, colorizeModelReady, setColorizeRetention } from '../core/colorize/engine.js';
 import { pageMetrics, pagePriority } from './reader/viewport-priority.js';
+import { createReadAloud } from './reader/read-aloud.js';
 import { createAutoScroll } from './reader/auto-scroll.js';
 import { createPresentation, keepScreenAwake } from './reader/presentation.js';
 import { getLocalReader, restoreLocalReader } from '../core/local-reader.js';
@@ -203,9 +204,17 @@ export function render(view, params) {
     aiInterrupted = sessionStorage.getItem('nyora.reader.ai-active') === '1';
     sessionStorage.removeItem('nyora.reader.ai-active');
   } catch { /* session storage may be unavailable */ }
+<<<<<<< ours
   if (aiInterrupted) {
     // render is synchronous; a failed write is reported by the host (or is a browser no-op).
     (async () => { await platform.mutate(() => store.set({ reader: { translate: false, colorize: false } })); })().catch(() => {});
+||||||| base
+  let translate = experimental && gp.translate === true;
+=======
+  function persistInterruptedAi() { store.set({ reader: { translate: false, colorize: false } }); }
+  if (aiInterrupted) {
+    persistInterruptedAi();
+>>>>>>> theirs
     toast('AI paused after the page reloaded. You can turn it on again in reader settings.');
   }
   const limitedAiMemory = navigator.maxTouchPoints > 0 || (Number(navigator.deviceMemory) || 4) <= 4;
@@ -263,6 +272,46 @@ export function render(view, params) {
   let scrollTarget = null;
   let zoomReset = null;   // paged-mode zoom controller's reset(), set per render
 
+  const speechCache = new Map();
+  const speechKey = (url, source, target) => JSON.stringify([url, source, target]);
+  function rememberSpeech(url, source, target, result) {
+    speechCache.set(speechKey(url, source, target), result);
+    if (speechCache.size > 5) speechCache.delete(speechCache.keys().next().value);
+  }
+  const readAloud = createReadAloud({
+    prefs: gp.speech,
+    save: speech => store.set({ reader: { speech } }),
+    getPage: () => {
+      const page = st.pages[st.currentPage];
+      if (!page) return null;
+      const img = $(`img.reader-page[data-page="${st.currentPage}"]`, view);
+      const dom = st.manga?.source?.domain;
+      return { ...page, img, headers: img?.__tlPage?.headers || { ...(dom ? { Referer: `https://${dom}/` } : {}), ...page.headers },
+        translated: translate, target: translateTo,
+        key: JSON.stringify([st.chapterUrl, st.currentPage, translate, translateFrom, translateTo, mode]) };
+    },
+    prepare: async (page, progress, active) => {
+      const source = await resolveSourceLang();
+      const target = page.translated ? page.target : 'original';
+      if (!active()) throw new DOMException('Page changed', 'AbortError');
+      const result = speechCache.get(speechKey(page.url, source, target)) || await translatePage({
+        url: page.url, headers: page.headers, source, target: page.target, ocrOnly: !page.translated,
+        title: st.manga?.title || '', shouldProcess: () => !st.destroyed,
+        onUpdate: ({ progress: value }) => { if (active()) progress(value); },
+      });
+      if (active()) rememberSpeech(page.url, source, target, result);
+      return { ...result, lang: page.translated ? page.target : source, rtl: mode === 'PAGED_RTL' || source === 'ja' };
+    },
+    advance: () => {
+      if (st.destroyed || st.currentPage >= st.pages.length - 1) return false;
+      setPage(st.currentPage + 1, 'instant'); return true;
+    },
+    onActivity: () => auto.cancel(),
+    onState: active => $$('.reader-speech-toggle', view).forEach(node => {
+      node.classList.toggle('active', active); node.setAttribute('aria-pressed', String(active));
+    }),
+  });
+
   // ── teardown / keyboard ────────────────────────────────────────────────
   function onKey(e) {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
@@ -308,6 +357,12 @@ export function render(view, params) {
 
   function teardown() {
     st.destroyed = true;
+<<<<<<< ours
+||||||| base
+=======
+    readAloud.dispose();
+    speechCache.clear();
+>>>>>>> theirs
     pageWindow?.clear();
     document.removeEventListener('keydown', onKey);
     wake.dispose();
@@ -386,6 +441,7 @@ export function render(view, params) {
     if (chapterSwapping || st.destroyed) return;
     const ch = st.chapters[target];
     if (!ch) return;
+    readAloud.reset();
     chapterSwapping = true;
     try {
       let pages = pagesCache.get(ch.url);
@@ -709,7 +765,7 @@ export function render(view, params) {
   const tlHandles = new Map(); // img → overlay handle
   let tlObserver = null;
   let tlErrorToasted = false;
-  onTranslatorStatus((msg) => { if (!st.destroyed) toast(msg); });
+  onTranslatorStatus((msg, progress) => { if (!st.destroyed && !progress) toast(msg); });
 
   function ensureTlObserver() {
     if (!tlObserver) {
@@ -767,12 +823,27 @@ export function render(view, params) {
     if (tlHandles.has(img)) return;
     const handle = attachOverlay(img);
     tlHandles.set(img, handle);
+<<<<<<< ours
     const source = await resolveSourceLang();
     if (st.destroyed || !translate || tlHandles.get(img) !== handle) return;
+||||||| base
+=======
+    handle.setBlocks([], null, { stage: 'loading', label: 'Preparing translation…' });
+    const source = await resolveSourceLang();
+    if (st.destroyed || !translate || tlHandles.get(img) !== handle) return;
+    const target = translateTo;
+>>>>>>> theirs
     translatePage({
       url: img.__tlPage.url,
       headers: img.__tlPage.headers,
+<<<<<<< ours
       target: translateTo,
+||||||| base
+      target: translateTo,
+      source: await resolveSourceLang(),
+=======
+      target,
+>>>>>>> theirs
       source,
       signal: img.__aiController.signal,
       shouldProcess: () => !st.destroyed && translate && img.isConnected,
@@ -781,6 +852,8 @@ export function render(view, params) {
         if (st.destroyed || !translate || tlHandles.get(img) !== handle) return;
         handle.setBlocks(blocks, texts, progress);
       },
+    }).then(result => {
+      if (!st.destroyed && translate && tlHandles.get(img) === handle) rememberSpeech(img.__tlPage.url, source, target, result);
     }).catch((e) => {
       if (tlHandles.get(img) === handle) {
         handle.destroy(); tlHandles.delete(img);
@@ -804,12 +877,28 @@ export function render(view, params) {
     $$('img.reader-page', view).forEach((img) => observeTranslate(img));
   }
 
+<<<<<<< ours
   async function setTranslate(on) {
+||||||| base
+  function setTranslate(on) {
+=======
+  function setTranslate(on) {
+    readAloud.reset();
+    speechCache.clear();
+>>>>>>> theirs
     translate = !!on;
     if (on) tlErrorToasted = false;
     markAiActive();
+<<<<<<< ours
     await platform.mutate(() => store.set({ reader: { translate } }));
     await savePrefs();
+||||||| base
+    store.set({ reader: { translate } });
+    savePrefs();
+=======
+    store.set({ reader: { translate } });
+    savePrefs();
+>>>>>>> theirs
     if (translate) beginTranslateAll();
     else { resetTranslations(); clearTranslator(); }
     syncChrome(); // the overlay eye toggle appears/disappears with the feature
@@ -830,7 +919,15 @@ export function render(view, params) {
     toast(tlVisible ? 'Translation shown' : 'Original shown');
   }
 
+<<<<<<< ours
   async function setTranslateTo(lang) {
+||||||| base
+  function setTranslateTo(lang) {
+=======
+  function setTranslateTo(lang) {
+    readAloud.reset();
+    speechCache.clear();
+>>>>>>> theirs
     if (lang === translateTo) return;
     translateTo = lang;
     await platform.mutate(() => store.set({ reader: { translateTo } }));
@@ -838,12 +935,29 @@ export function render(view, params) {
     if (translate) { resetTranslations(); beginTranslateAll(); }
   }
 
+<<<<<<< ours
   async function setTranslateFrom(lang) {
+||||||| base
+  function setTranslateFrom(lang) {
+=======
+  function setTranslateFrom(lang) {
+    readAloud.reset();
+    speechCache.clear();
+>>>>>>> theirs
     if (lang === translateFrom) return;
     translateFrom = lang;
     tlSrcPromise = null;
+<<<<<<< ours
     await platform.mutate(() => store.set({ reader: { translateFrom } }));
     await savePrefs();
+||||||| base
+    store.set({ reader: { translateFrom } });
+    savePrefs();
+    if (translate) { resetTranslations(); beginTranslateAll(); }
+=======
+    store.set({ reader: { translateFrom } });
+    savePrefs();
+>>>>>>> theirs
     if (translate) { resetTranslations(); clearTranslator(); beginTranslateAll(); }
   }
 
@@ -1069,7 +1183,7 @@ export function render(view, params) {
       eagerWebtoon(st.currentPage);
       if (scrollIntoView) {
         const img = $(`[data-page="${st.currentPage}"]`, view);
-        if (img) img.scrollIntoView({ behavior: scrollIntoView === 'instant' ? 'auto' : 'smooth', block: 'start' });
+        if (img) img.scrollIntoView({ behavior: scrollIntoView === 'instant' ? 'instant' : 'smooth', block: 'start' });
       }
     } else {
       goToSlide(st.currentPage, scrollIntoView === true);
@@ -1150,7 +1264,17 @@ export function render(view, params) {
         img.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
       }
     }, { once: true });
+<<<<<<< ours
     applyImage(img, p.url, headers, () => { if (img.isConnected) img.replaceWith(brokenPage(p, i)); });
+||||||| base
+    applyImage(img, p.url, headers, () => { img.replaceWith(brokenPage(p, i)); });
+=======
+    applyImage(img, p.url, headers, () => {
+      if (!img.isConnected) return;
+      img.__pageFallback = brokenPage(p, i);
+      img.replaceWith(img.__pageFallback);
+    });
+>>>>>>> theirs
     img.__tlPage = { url: p.url, headers };
     observeTranslate(img);
     observeColorize(img);
@@ -1237,6 +1361,11 @@ export function render(view, params) {
         if (colorize) colorBtn.classList.add('active');
       }
 
+      const speechBtn = iconBtn('volume', () => readAloud.open(), 'Read aloud');
+      speechBtn.classList.add('reader-btn', 'reader-speech-toggle');
+      speechBtn.classList.toggle('active', readAloud.active());
+      speechBtn.setAttribute('aria-pressed', String(readAloud.active()));
+
       const listBtn = iconBtn('list', openChapterList, 'Chapters');
       listBtn.classList.add('reader-btn');
 
@@ -1256,7 +1385,7 @@ export function render(view, params) {
       return el('div', { class: 'reader-bar top' },
         el('div', { class: 'reader-title-group' }, back, titleWrap),
         el('div', { class: 'reader-actions' },
-          autoBtn, colorBtn, tlBtn, sidebarBtn, fsBtn, local ? null : bmBtn, listBtn, settingsBtn,
+          autoBtn, speechBtn, colorBtn, tlBtn, sidebarBtn, fsBtn, local ? null : bmBtn, listBtn, settingsBtn,
         ),
       );
     }
@@ -1306,6 +1435,7 @@ export function render(view, params) {
   }
 
   function syncPosition() {
+    readAloud.syncPage();
     const total = st.pages.length || 0;
     $$('.reader-bar .reader-counter', view).forEach((n) => {
       n.textContent = `${st.currentPage + 1} / ${total}`;
@@ -1347,6 +1477,7 @@ export function render(view, params) {
 
   // ── body renderers ─────────────────────────────────────────────────────────
   function renderReader() {
+    readAloud.reset();
     // A running loop must not outlive the DOM it scrolls (mode/chapter change).
     auto.cancel();
     pageWindow?.clear();
@@ -1565,7 +1696,13 @@ export function render(view, params) {
     if (zoomReset) zoomReset();   // leave zoom before turning the page
     const slide = track.children[i];
     if (!slide) return;
+<<<<<<< ours
     slide.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', inline: 'center', block: mode === 'VERTICAL' ? 'center' : 'nearest' });
+||||||| base
+    slide.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', inline: 'center', block: 'nearest' });
+=======
+    slide.scrollIntoView({ behavior: smooth ? 'smooth' : 'instant', inline: 'center', block: mode === 'VERTICAL' ? 'center' : 'nearest' });
+>>>>>>> theirs
     preloadAround(i);
   }
 

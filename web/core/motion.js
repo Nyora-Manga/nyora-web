@@ -29,7 +29,7 @@ const MAX_TILES = 16;
 export function revealView(view, routeName) {
   if (document.documentElement.dataset.nyoraPlatform === 'desktop') return;
   const gsap = window.gsap;
-  if (!gsap || !view || prefersReducedMotion() || SKIP_ROUTES.has(routeName)) return;
+  if (!gsap || !view || prefersReducedMotion() || document.body.classList.contains('reduce-motion') || SKIP_ROUTES.has(routeName)) return;
 
   const heads = view.querySelectorAll(
     '.page-title, .section-head, .view > h1, .view > h2, .settings-section > h2, '

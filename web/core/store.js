@@ -6,7 +6,15 @@
 //  router : hash router. navigate(name, params) -> '#/name?k=v'; onChange(cb);
 //           current() -> {name, params}; back(); start(routesMap, defaultName).
 
+<<<<<<< ours
 import { prefDefaults, readPrefs, writePrefs, commitPrefs, readMangaCache, writeMangaCache } from './prefs-storage.js';
+||||||| base
+const STORAGE_KEY = 'nyora.prefs';
+=======
+import { resolveInterfaceLayout } from './interface-layout.js';
+
+const STORAGE_KEY = 'nyora.prefs';
+>>>>>>> theirs
 
 const WALLPAPER_ACCENT = 'wallpaper';
 const LEGACY_AUTO_ACCENT = 'auto';
@@ -39,6 +47,7 @@ export function schemeById(id) {
 const FALLBACK_ACCENT = '#6366f1'; // Matches the CSS default --accent; used when the OS/browser exposes no accent (e.g. most mobile browsers) instead of a stray green.
 
 const DEFAULT_PREFS = {
+  interfaceLayout: 'AUTO', // 'AUTO' | 'STANDARD' | 'IOS_GLASS'
   appearance: 'DARK', // 'DARK' | 'LIGHT' | 'SYSTEM'
   accent: 'sakura',
   gridSize: 'M',        // cover grid density: 'S' | 'M' | 'L'
@@ -264,6 +273,7 @@ function createStore() {
   /** Toggle body/root data-theme + set the --accent CSS variable. */
   function applyTheme() {
     const root = document.documentElement;
+    root.dataset.uiLayout = resolveInterfaceLayout(prefs.interfaceLayout);
     // SYSTEM follows the OS; a change listener below re-applies live.
     const theme = prefs.appearance === 'SYSTEM'
       ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'LIGHT' : 'DARK')

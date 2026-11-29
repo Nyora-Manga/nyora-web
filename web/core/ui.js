@@ -524,6 +524,7 @@ const ICON_PATHS = {
   filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 10.6a3 3 0 0 0 4.2 4.2"/><path d="M9.9 4.2A10.9 10.9 0 0 1 12 4c6 0 10 7 10 7a17.8 17.8 0 0 1-3.3 3.9M6.6 6.6A17.6 17.6 0 0 0 2 11s4 7 10 7a10.7 10.7 0 0 0 3.4-.6"/>',
+  volume: '<path d="M11 4 6 8H3v8h3l5 4zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
   play: '<path d="M7 5v14l11-7z"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
   minus: '<path d="M5 12h14"/>',

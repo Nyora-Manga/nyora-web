@@ -1,3 +1,5 @@
+import { analyseLettering } from './lettering.js';
+
 // core/translate/tl-worker.js — the on-device vision half of the in-image
 // translator. Runs OFF the main thread as a module worker and entirely in the
 // browser: no Nyora server is involved at any point.
@@ -130,7 +132,14 @@ self.onmessage = (ev) => {
   } else if (m.type === 'page') {
     queue = queue
       .then(() => ensureInit())
+<<<<<<< ours
       .then(() => handlePage(m.id, m.bitmap, m.lang || 'ja', m.bubbleLayout === true))
+||||||| base
+      .then(() => handlePage(m.id, m.bitmap, m.lang || 'ja'))
+      .catch((e) => post({ type: 'page-error', id: m.id, error: String((e && e.message) || e) }));
+=======
+      .then(() => handlePage(m.id, m.bitmap, m.lang || 'ja'))
+>>>>>>> theirs
       .catch((e) => post({ type: 'page-error', id: m.id, error: String((e && e.message) || e), fatal: isMemoryFailure(e) }))
       .finally(() => { try { m.bitmap.close(); } catch { /* already closed */ } });
   }
@@ -193,7 +202,7 @@ async function createSession(buf, preferGpu) {
 }
 
 async function init() {
-  post({ type: 'progress', label: 'Loading AI runtime', pct: 0 });
+  post({ type: 'progress', stage: 'loading', label: 'Loading translation runtime…' });
   ort = await import(ORT_URL);
   ort.env.wasm.wasmPaths = ORT_WASM_PATH;
   // Force single-threaded wasm. The threaded ORT build spins up when the page is
@@ -222,9 +231,8 @@ async function loadMangaOcr() {
   // the WebGPU EP silently miscomputes.
   const encoder = await createSession(await fetchWithProgress(MANGA_OCR_ENCODER_URL, 'Japanese OCR model (1/2)', 87_000_000), false);
   const decoder = await createSession(await fetchWithProgress(MANGA_OCR_DECODER_URL, 'Japanese OCR model (2/2)', 30_000_000), false);
-  const vres = await fetch(MANGA_OCR_VOCAB_URL);
-  if (!vres.ok) throw new Error('vocab download failed');
-  const vocab = (await vres.text()).split('\n').map((s) => s.replace(/\r$/, ''));
+  const vocabBytes = await fetchWithProgress(MANGA_OCR_VOCAB_URL, 'Japanese vocabulary');
+  const vocab = new TextDecoder().decode(vocabBytes).split('\n').map((s) => s.replace(/\r$/, ''));
   return { kind: 'manga', encoder, decoder, vocab };
 }
 
@@ -239,9 +247,8 @@ async function loadPaddle(key) {
     lineDetP,
     fetchWithProgress(cfg.model, cfg.label, cfg.size).then((buf) => createSession(buf, true)),
   ]);
-  const dres = await fetch(cfg.dict);
-  if (!dres.ok) throw new Error('OCR dict download failed');
-  const dict = (await dres.text()).split('\n').map((s) => s.replace(/\r$/, ''));
+  const dictBytes = await fetchWithProgress(cfg.dict, 'OCR vocabulary');
+  const dict = new TextDecoder().decode(dictBytes).split('\n').map((s) => s.replace(/\r$/, ''));
   if (dict.length && dict[dict.length - 1] === '') dict.pop();
   const table = ['', ...dict, ' ']; // CTC: blank + dict + space (use_space_char)
   return { kind: 'paddle', rec, lineDet, table };
@@ -260,14 +267,24 @@ async function loadPaddle(key) {
 // mirror's own SHA256SUMS records the upstream digests if a copy ever needs
 // checking by hand.
 
-async function fetchWithProgress(url, label, sizeHint) {
-  const cache = await caches.open(MODEL_CACHE).catch(() => null);
+async function fetchWithProgress(url, label, sizeHint = 0) {
+  let cache = null;
+  try { if (typeof caches !== 'undefined') cache = await caches.open(MODEL_CACHE); } catch { /* storage unavailable */ }
   if (cache) {
     const hit = await cache.match(url).catch(() => null);
     if (hit) {
-      return await hit.arrayBuffer();
+      try {
+        const buf = await hit.arrayBuffer();
+        const expected = Number(hit.headers.get('content-length'));
+        if (buf.byteLength && (!expected || expected === buf.byteLength)) {
+          post({ type: 'progress', stage: 'loading', label: `Loading ${label}…` });
+          return buf;
+        }
+      } catch { /* Re-download an unreadable cache entry. */ }
+      await cache.delete(url).catch(() => {});
     }
   }
+<<<<<<< ours
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${label} download failed (${res.status})`);
   const total = Number(res.headers.get('content-length')) || sizeHint || 0;
@@ -288,6 +305,83 @@ async function fetchWithProgress(url, label, sizeHint) {
   const buf = await blob.arrayBuffer();
   if (cache) await cache.put(url, new Response(blob)).catch(() => { /* best-effort */ });
   return buf;
+||||||| base
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${label} download failed (${res.status})`);
+  const total = Number(res.headers.get('content-length')) || sizeHint || 0;
+  const reader = res.body.getReader();
+  const chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    if (total) post({ type: 'progress', label: `Downloading ${label}`, pct: Math.min(100, Math.round((got / total) * 100)) });
+  }
+  const blob = new Blob(chunks);
+  const buf = await blob.arrayBuffer();
+  if (cache) await cache.put(url, new Response(blob)).catch(() => { /* best-effort */ });
+  return buf;
+=======
+  const controller = new AbortController();
+  let stalled = false, timer;
+  const armTimeout = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { stalled = true; controller.abort(); }, 60_000);
+  };
+  const report = (loaded, total, pct) => post({
+    type: 'progress', stage: 'download', label: `Downloading ${label}`, loaded, total, pct,
+  });
+  report(0, sizeHint, sizeHint ? 0 : null);
+  armTimeout();
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) throw new Error(`${label} download failed (${res.status})`);
+    const length = Number(res.headers.get('content-length')) || 0;
+    const encoded = res.headers.get('content-encoding');
+    // CORS exposes Content-Length but can hide Content-Encoding. Fetch returns
+    // decoded bytes, so a compressed GitHub response can have a different size
+    // without being incomplete. Use the estimate until that stream finishes.
+    const expected = res.type === 'cors' || (encoded && encoded !== 'identity') ? 0 : length;
+    const total = expected || sizeHint;
+    const chunks = [];
+    let got = 0, lastPct = -1;
+    if (res.body) {
+      const reader = res.body.getReader();
+      try {
+        for (;;) {
+          armTimeout();
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          got += value.byteLength;
+          // Size hints are estimates; reserve 100% for a complete response.
+          const pct = total ? Math.min(99, Math.floor(got / total * 100)) : null;
+          if (pct !== lastPct || pct == null) { lastPct = pct; report(got, total, pct); }
+        }
+      } finally { reader.releaseLock(); }
+    } else {
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      chunks.push(bytes); got = bytes.byteLength;
+    }
+    clearTimeout(timer);
+    if (!got || (expected && expected !== got)) throw new Error(`${label} download was incomplete. Enable translation to retry.`);
+    const blob = new Blob(chunks);
+    chunks.length = 0;
+    report(got, got, 100);
+    const buf = await blob.arrayBuffer();
+    if (cache) {
+      await cache.put(url, new Response(blob, { headers: { 'Content-Length': String(got) } }))
+        .catch(() => { /* Inference can continue if device storage is full. */ });
+    }
+    post({ type: 'progress', stage: 'loading', label: `Loading ${label}…` });
+    return buf;
+  } catch (error) {
+    if (stalled) throw new Error(`${label} download stalled. Check your connection and enable translation to retry.`);
+    throw error;
+  } finally { clearTimeout(timer); }
+>>>>>>> theirs
 }
 
 // ---- detection -----------------------------------------------------------
@@ -804,6 +898,7 @@ function sampleBg(ctx, x, y, w, h) {
   return `rgb(${best.join(',')})`;
 }
 
+<<<<<<< ours
 async function handlePage(id, bitmap, lang, bubbleLayout) {
   let src;
   const crops = new Set();
@@ -814,6 +909,194 @@ async function handlePage(id, bitmap, lang, bubbleLayout) {
       throw new Error('This page is too large for on-device translation. The original is still available.');
     }
     const eng = await ensureEngine(lang);
+    src = new OffscreenCanvas(W, H);
+    const sctx = src.getContext('2d', { willReadFrequently: true });
+    sctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+
+    let boxes = [];
+    for (const rect of tileRects(W, H)) boxes = boxes.concat(await detectTile(src, rect));
+    boxes = dedupe(boxes);
+
+    // Resolve final crop rects up front so the page's pending boxes (and the
+    // progress total) can be reported before the slow OCR loop starts.
+    const rects = [];
+    for (let b of boxes) {
+      try { b = refineWideBox(sctx, b, W); } catch { /* keep the raw box */ }
+      // Generous padding — detector boxes hug the glyphs, and an overlay that
+      // stops mid-letter leaves the original text peeking out at the edges.
+      // Wide free-text lines get extra horizontal slack.
+      const pad = Math.round(Math.min(28, Math.max(6, Math.min(b.w, b.h) * 0.12)));
+      const padX = pad + Math.round(b.w * 0.03);
+      const x = Math.max(0, b.x - padX);
+      const y = Math.max(0, b.y - pad);
+      const w = Math.min(W - x, b.w + padX * 2);
+      const h = Math.min(H - y, b.h + pad * 2);
+      if (w < 14 || h < 14) continue;
+      rects.push({ x, y, w, h, bg: sampleBg(sctx, x, y, w, h) });
+    }
+    post({ type: 'page-progress', id, done: 0, total: rects.length, boxes: rects });
+
+    const cropOf = (r) => {
+      const crop = new OffscreenCanvas(r.w, r.h);
+      crop.getContext('2d', { willReadFrequently: true }).drawImage(src, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+      crops.add(crop);
+      return crop;
+    };
+    const junk = /^[\s.。‥…・･·。、,*×+~〜ー—\-!?！？'"“”]*$/; // SFX dots, dashes, ellipses
+
+    // Scanlation-site watermarks. Raw pages are stamped with the rip site's
+    // branding — "DL-Raw.Se", "RawLazy.Si", "OKT", "pip Here" — and the detector
+    // finds them exactly like speech, so they get translated and painted over the
+    // art. They give themselves away by SCRIPT: dialogue on a Japanese, Korean or
+    // Chinese page is kana/hangul/hanzi, so a block that is mostly Latin letters
+    // is branding, not speech.
+    //
+    // Measured: catches 6 of 6 pure-Latin watermarks on the Korean corpus, with
+    // ZERO of 333 Japanese blocks above the threshold — the two populations do
+    // not overlap at all. (A mixed-script watermark like "OKTOON 국내에서…" sits
+    // at 0.33 and still gets through; this rule is deliberately the safe half.)
+    //
+    // NOT on English pages: there every speech bubble is Latin, so the script test
+    // would discard the whole page. Only a bare site address ("RawLazy.Si",
+    // "mangasite.com/...") reads as branding there.
+    const SITE = /^[\s\W]*(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|info|xyz|site|online|top|club|io|me|co|cc|to|se|si|ru|us|gg|tv|li|ws|la|ac|vip|fun|link)(?:\/\S*)?[\s\W]*$/i;
+    const isWatermark = (t) => {
+      if (lang === 'en') return SITE.test(String(t).trim());
+      const letters = String(t).replace(/[\s\d.,!?…、。！？·:;\-'"()[\]{}$\\/~%&*+=]/gu, '');
+      if (letters.length < 2) return false;
+      const latin = (letters.match(/[A-Za-z]/g) || []).length;
+      return latin / letters.length >= 0.6;
+    };
+
+    // Characters that never occur in lettered dialogue. When the recogniser emits
+    // one it has read artwork as text — 「$\{ 그선약」 came from a Korean page with
+    // no writing in that region at all. Deliberately narrow: ASCII symbols only,
+    // so the full-width 〜 and ・ that DO appear in Japanese are untouched.
+    // Measured: catches the one garbage block on the Korean corpus and fires on
+    // 0 of 333 Japanese blocks and 0 of 120 held-out blocks.
+    const ALIEN = /[$\\{}|@#^_`~<>=]/;
+    const isGarbled = (t) => ALIEN.test(String(t));
+    const blocks = [];
+    let done = 0;
+    const tick = () => { done++; post({ type: 'page-progress', id, done, total: rects.length, boxes: rects }); };
+
+    if (eng.kind === 'manga') {
+      let texts = [];
+||||||| base
+async function handlePage(id, bitmap, lang) {
+  const eng = await ensureEngine(lang);
+  const W = bitmap.width;
+  const H = bitmap.height;
+  const src = new OffscreenCanvas(W, H);
+  const sctx = src.getContext('2d', { willReadFrequently: true });
+  sctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+
+  let boxes = [];
+  for (const rect of tileRects(W, H)) boxes = boxes.concat(await detectTile(src, rect));
+  boxes = dedupe(boxes);
+
+  // Resolve final crop rects up front so the page's pending boxes (and the
+  // progress total) can be reported before the slow OCR loop starts.
+  const rects = [];
+  for (let b of boxes) {
+    try { b = refineWideBox(sctx, b, W); } catch { /* keep the raw box */ }
+    // Generous padding — detector boxes hug the glyphs, and an overlay that
+    // stops mid-letter leaves the original text peeking out at the edges.
+    // Wide free-text lines get extra horizontal slack.
+    const pad = Math.round(Math.min(28, Math.max(6, Math.min(b.w, b.h) * 0.12)));
+    const padX = pad + Math.round(b.w * 0.03);
+    const x = Math.max(0, b.x - padX);
+    const y = Math.max(0, b.y - pad);
+    const w = Math.min(W - x, b.w + padX * 2);
+    const h = Math.min(H - y, b.h + pad * 2);
+    if (w < 14 || h < 14) continue;
+    rects.push({ x, y, w, h, bg: sampleBg(sctx, x, y, w, h) });
+  }
+  post({ type: 'page-progress', id, done: 0, total: rects.length, boxes: rects });
+
+  const cropOf = (r) => {
+    const crop = new OffscreenCanvas(r.w, r.h);
+    crop.getContext('2d', { willReadFrequently: true }).drawImage(src, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+    return crop;
+  };
+  const junk = /^[\s.。‥…・･·。、,*×+~〜ー—\-!?！？'"“”]*$/; // SFX dots, dashes, ellipses
+
+  // Scanlation-site watermarks. Raw pages are stamped with the rip site's
+  // branding — "DL-Raw.Se", "RawLazy.Si", "OKT", "pip Here" — and the detector
+  // finds them exactly like speech, so they get translated and painted over the
+  // art. They give themselves away by SCRIPT: dialogue on a Japanese, Korean or
+  // Chinese page is kana/hangul/hanzi, so a block that is mostly Latin letters
+  // is branding, not speech.
+  //
+  // Measured: catches 6 of 6 pure-Latin watermarks on the Korean corpus, with
+  // ZERO of 333 Japanese blocks above the threshold — the two populations do
+  // not overlap at all. (A mixed-script watermark like "OKTOON 국내에서…" sits
+  // at 0.33 and still gets through; this rule is deliberately the safe half.)
+  //
+  // NOT on English pages: there every speech bubble is Latin, so the script test
+  // would discard the whole page. Only a bare site address ("RawLazy.Si",
+  // "mangasite.com/...") reads as branding there.
+  const SITE = /^[\s\W]*(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|info|xyz|site|online|top|club|io|me|co|cc|to|se|si|ru|us|gg|tv|li|ws|la|ac|vip|fun|link)(?:\/\S*)?[\s\W]*$/i;
+  const isWatermark = (t) => {
+    if (lang === 'en') return SITE.test(String(t).trim());
+    const letters = String(t).replace(/[\s\d.,!?…、。！？·:;\-'"()[\]{}$\\/~%&*+=]/gu, '');
+    if (letters.length < 2) return false;
+    const latin = (letters.match(/[A-Za-z]/g) || []).length;
+    return latin / letters.length >= 0.6;
+  };
+
+  // Characters that never occur in lettered dialogue. When the recogniser emits
+  // one it has read artwork as text — 「$\{ 그선약」 came from a Korean page with
+  // no writing in that region at all. Deliberately narrow: ASCII symbols only,
+  // so the full-width 〜 and ・ that DO appear in Japanese are untouched.
+  // Measured: catches the one garbage block on the Korean corpus and fires on
+  // 0 of 333 Japanese blocks and 0 of 120 held-out blocks.
+  const ALIEN = /[$\\{}|@#^_`~<>=]/;
+  const isGarbled = (t) => ALIEN.test(String(t));
+  const blocks = [];
+  let done = 0;
+  const tick = () => { done++; post({ type: 'page-progress', id, done, total: rects.length, boxes: rects }); };
+
+  if (eng.kind === 'manga') {
+    let texts = [];
+    try {
+      texts = await mangaOcrBatch(eng, rects.map(cropOf), tick);
+    } catch { /* fall through with whatever decoded */ }
+    rects.forEach((r, i) => {
+      const { text, conf } = texts[i] || {};
+      if (!text || junk.test(text) || isWatermark(text) || isGarbled(text)) return;
+      // Silence beats confident nonsense: an unreadable region is better left
+      // showing the original art than covered with an invented line.
+      //
+      // JAPANESE ONLY, on purpose. This branch is the manga-ocr engine; zh/en/ko
+      // go through PP-OCR below, which is a CTC recogniser with no comparable
+      // per-read score, and the -0.40 figure was calibrated against manga-ocr's
+      // log-probabilities on a Japanese corpus — it would mean nothing there.
+      // Those languages are getting their own pipeline; when they do, they need
+      // their own quality gate and their own calibration, not this number.
+      if (conf < MANGA_OCR_MIN_CONF) return;
+      blocks.push({ ...r, text, conf });
+    });
+  } else {
+    // ?? not ||: Chinese's joiner is '' (no spaces between lines), and || turned
+    // it into ' ' — "你在这里 做什么？".
+    const joiner = (PADDLE[lang] && PADDLE[lang].joiner) ?? ' ';
+    for (const r of rects) {
+      let text = '';
+=======
+async function handlePage(id, bitmap, lang) {
+  let src;
+  const crops = new Set();
+  try {
+    const W = bitmap.width;
+    const H = bitmap.height;
+    if (W * H > 8_000_000 || Math.max(W, H) > 16384) {
+      throw new Error('This page is too large for on-device translation. The original is still available.');
+    }
+    const eng = await ensureEngine(lang);
+    post({ type: 'progress', stage: 'detect', label: 'Finding text…' });
     src = new OffscreenCanvas(W, H);
     const sctx = src.getContext('2d', { willReadFrequently: true });
     sctx.drawImage(bitmap, 0, 0);
@@ -926,7 +1209,70 @@ async function handlePage(id, bitmap, lang, bubbleLayout) {
         if (text && !junk.test(text) && !isWatermark(text) && !isGarbled(text)) blocks.push({ ...r, text });
       }
     }
+    if (blocks.length) post({ type: 'progress', stage: 'style', label: 'Matching lettering…' });
+    for (const block of blocks) {
+      let preview;
+>>>>>>> theirs
+      try {
+<<<<<<< ours
+        // Allocate only one OCR batch of crops at a time, not an entire strip.
+        for (let start = 0; start < rects.length; start += MANGA_OCR_BATCH) {
+          const chunk = rects.slice(start, start + MANGA_OCR_BATCH).map(cropOf);
+          texts.push(...await mangaOcrBatch(eng, chunk, tick));
+          for (const crop of chunk) { releaseCanvas(crop); crops.delete(crop); }
+        }
+      } catch (error) { if (isMemoryFailure(error)) throw error; }
+      rects.forEach((r, i) => {
+        const { text, conf } = texts[i] || {};
+        if (!text || junk.test(text) || isWatermark(text) || isGarbled(text)) return;
+        // Silence beats confident nonsense: an unreadable region is better left
+        // showing the original art than covered with an invented line.
+        //
+        // JAPANESE ONLY, on purpose. This branch is the manga-ocr engine; zh/en/ko
+        // go through PP-OCR below, which is a CTC recogniser with no comparable
+        // per-read score, and the -0.40 figure was calibrated against manga-ocr's
+        // log-probabilities on a Japanese corpus — it would mean nothing there.
+        // Those languages are getting their own pipeline; when they do, they need
+        // their own quality gate and their own calibration, not this number.
+        if (conf < MANGA_OCR_MIN_CONF) return;
+        blocks.push({ ...r, text, conf });
+      });
+    } else {
+      // ?? not ||: Chinese's joiner is '' (no spaces between lines), and || turned
+      // it into ' ' — "你在这里 做什么？".
+      const joiner = (PADDLE[lang] && PADDLE[lang].joiner) ?? ' ';
+      for (const r of rects) {
+        let text = '';
+        const crop = cropOf(r);
+        try {
+          text = await paddleOcrCrop(eng, crop, joiner);
+        } catch (error) { if (isMemoryFailure(error)) throw error; }
+        finally { releaseCanvas(crop); crops.delete(crop); }
+        tick();
+        if (text && !junk.test(text) && !isWatermark(text) && !isGarbled(text)) blocks.push({ ...r, text });
+      }
+||||||| base
+        text = await paddleOcrCrop(eng, cropOf(r), joiner);
+      } catch { /* one bad crop must not sink the page */ }
+      tick();
+      if (text && !junk.test(text) && !isWatermark(text) && !isGarbled(text)) blocks.push({ ...r, text });
+=======
+        const scale = Math.min(1, 320 / Math.max(block.w, block.h));
+        preview = new OffscreenCanvas(Math.max(1, Math.round(block.w * scale)), Math.max(1, Math.round(block.h * scale)));
+        const context = preview.getContext('2d', { willReadFrequently: true });
+        context.drawImage(src, block.x, block.y, block.w, block.h, 0, 0, preview.width, preview.height);
+        const appearance = analyseLettering(context.getImageData(0, 0, preview.width, preview.height), lang);
+        if (appearance) block.appearance = appearance;
+      } catch { /* Optional appearance estimates must never interrupt translation. */ }
+      finally { releaseCanvas(preview); }
+>>>>>>> theirs
+    }
+<<<<<<< ours
     post({ type: 'page-result', id, blocks: bubbleLayout ? addBubbleLayouts(sctx, blocks, W, H, rects) : blocks });
+||||||| base
+=======
+    post({ type: 'page-result', id, blocks });
+>>>>>>> theirs
   } finally {
     bitmap.close();
     for (const crop of crops) releaseCanvas(crop);

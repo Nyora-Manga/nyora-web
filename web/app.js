@@ -1,4 +1,9 @@
+<<<<<<< ours
 import { mountBrowserDesktop } from './desktop/browser-shell.js';
+||||||| base
+=======
+import { mountIOSHeader } from './ios/ios-shell.js';
+>>>>>>> theirs
 // Nyora Web — app shell bootstrap + router dispatch.
 //
 // router.start() only fires the onChange listener with the parsed route; it does
@@ -122,6 +127,7 @@ const scrollPos = new Map();
 let prevScrollKey = null;
 
 function dispatch(route) {
+  closeMobileSearch({ restoreFocus: false });
   const name = routes[route.name] ? route.name : 'explore';
   const fn = routes[name];
   // Save the outgoing screen's scroll before its content is replaced.
@@ -273,7 +279,7 @@ function buildMobileNav() {
       id: 'mobileSearch',
       class: 'mobile-search-action',
       type: 'button',
-      'aria-label': 'Search',
+      'aria-label': 'Search', 'aria-haspopup': 'dialog', 'aria-controls': 'mobileSearchPanel', 'aria-expanded': 'false',
       onClick: () => openMobileSearch(),
     }, icon('search'));
     const toggle = $('#navToggle');
@@ -285,8 +291,22 @@ function buildMobileNav() {
   }
 }
 
-function closeMobileSearch() {
+let mobileSearchPreviousFocus;
+let mobileSearchBackground = [];
+function closeMobileSearch({ restoreFocus = true } = {}) {
+  if (!document.body.classList.contains('search-open')) return;
+  const panel = $('#mobileSearchPanel');
+  if (panel?.contains(document.activeElement)) document.activeElement.blur();
   document.body.classList.remove('search-open');
+  panel?.setAttribute('role', 'search');
+  panel?.removeAttribute('aria-modal');
+  $('#mobileSearch')?.setAttribute('aria-expanded', 'false');
+  for (const [element, inert] of mobileSearchBackground) element.inert = inert;
+  mobileSearchBackground = [];
+  if (restoreFocus && mobileSearchPreviousFocus?.isConnected && mobileSearchPreviousFocus.getClientRects().length) {
+    mobileSearchPreviousFocus.focus({ preventScroll: true });
+  }
+  mobileSearchPreviousFocus = null;
 }
 
 function openMobileSearch() {
@@ -296,14 +316,20 @@ function openMobileSearch() {
     router.navigate('search');
     return;
   }
+  if (document.body.classList.contains('search-open')) { input.focus(); return; }
+  mobileSearchPreviousFocus = $('#mobileSearch');
   const current = router.current();
   input.value = current.name === 'search' && current.params && current.params.q ? current.params.q : '';
   document.body.classList.remove('nav-open');
   document.body.classList.add('search-open');
-  requestAnimationFrame(() => {
-    input.focus({ preventScroll: true });
-    try { input.setSelectionRange(input.value.length, input.value.length); } catch { /* ignore */ }
-  });
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  $('#mobileSearch')?.setAttribute('aria-expanded', 'true');
+  mobileSearchBackground = [...document.querySelectorAll('.main, #sidebar, #tabbar')].map(element => [element, element.inert]);
+  for (const [element] of mobileSearchBackground) element.inert = true;
+  // Keep focus inside the tap handler so iOS can open the software keyboard.
+  input.focus({ preventScroll: true });
+  try { input.setSelectionRange(input.value.length, input.value.length); } catch { /* ignore */ }
 }
 
 function buildMobileSearchPanel() {
@@ -331,15 +357,16 @@ function buildMobileSearchPanel() {
     id: 'mobileSearchPanel',
     class: 'mobile-search-panel',
     role: 'search',
+    'aria-label': 'Search manga',
     onSubmit: (e) => {
       e.preventDefault();
       const q = input.value.trim();
-      closeMobileSearch();
+      closeMobileSearch({ restoreFocus: false });
       if (q) router.navigate('search', { q });
       else router.navigate('search');
     },
   },
-    el('div', { class: 'mobile-search-field' },
+    el('div', { class: 'mobile-search-field', role: 'search' },
       icon('search'),
       input,
       submit,
@@ -349,15 +376,41 @@ function buildMobileSearchPanel() {
   const scrim = el('div', { id: 'mobileSearchScrim', class: 'mobile-search-scrim', onClick: () => closeMobileSearch() });
   document.body.append(scrim, form);
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeMobileSearch();
+    if (!document.body.classList.contains('search-open') || e.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeMobileSearch(); }
+    if (e.key === 'Tab') {
+      const controls = [...form.querySelectorAll('input, button')].filter(element => element.getClientRects().length && !element.disabled);
+      e.preventDefault();
+      const current = controls.indexOf(document.activeElement);
+      const next = (current + (e.shiftKey ? -1 : 1) + controls.length) % controls.length;
+      controls[next]?.focus();
+    }
   });
+  matchMedia('(min-width:761px)').addEventListener('change', () => closeMobileSearch({ restoreFocus: false }));
 }
 
 // Shared desktop destinations, arranged for one-handed phone navigation.
 // Resume reading remains available in Library and the navigation drawer.
+<<<<<<< ours
 const TABBAR_KEYS = ['library', 'discover', 'explore', 'updates', 'settings'];
 const TABBAR_ICONS = { library:'heart', discover:'home', explore:'compass', updates:'bell', settings:'settings' };
 const TABBAR_LABELS = { library:'Library', discover:'Discover', explore:'Sources', updates:'Updates', settings:'Settings' };
+||||||| base
+// Mobile bottom tab bar (app-like), styled as a floating rounded pill to match
+// the android app. Four primary destinations — Discover / Library / Explore /
+// History — with a detached circular "continue reading" reader FAB to the
+// right. The rest of the destinations live in the drawer. Shown only at the
+// phone breakpoint (CSS-gated).
+const TABBAR_KEYS = ['discover', 'library', 'explore', 'history'];
+// Bottom-nav glyphs mirroring the nyora-android design (chart / bars / compass /
+// clock), independent of the sidebar icons.
+const TABBAR_ICONS = { discover: 'trending', library: 'bars', explore: 'compass', history: 'history' };
+=======
+const TABBAR_KEYS = ['discover', 'library', 'explore', 'history'];
+// Bottom-nav glyphs mirroring the nyora-android design (chart / bars / compass /
+// clock), independent of the sidebar icons.
+const TABBAR_ICONS = { discover: 'trending', library: 'bars', explore: 'compass', history: 'history' };
+>>>>>>> theirs
 function buildTabbar() {
   const bar = $('#tabbar');
   if (!bar) return;
@@ -441,6 +494,7 @@ buildSidebar();
 buildMobileNav();
 buildTabbar();
 wireTopbar();
+mountIOSHeader({ router, store, metas });
 setupInstallPrompt();
 setupPullToRefresh();
 registerServiceWorker();
