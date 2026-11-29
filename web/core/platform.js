@@ -22,6 +22,12 @@ export const platform = {
   // list with a pinned-only filter, two-column Settings with a live appearance preview, chapter
   // search on a manga, a quieter Downloads page and guided empty / error states on Discover.
   readingRoom: false,
+  // Library tools: search, source / history / quick filters, more sorts, a Continue reading card
+  // and an empty-library welcome. The host supplies the data they need:
+  //   { snapshot(), downloads(), subscribeDownloads(listener) -> off, resume({ el, btn, icon, router }),
+  //     importComics({ router, toast }) }
+  // The browser has none, so its library keeps the Recent / Title sort only.
+  libraryTools: null,
 };
 
 export default platform;
