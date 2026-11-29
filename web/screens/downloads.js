@@ -9,6 +9,7 @@ import { downloads } from '../core/downloads.js';
 import { unzipImages } from '../core/zip.js';
 import { router } from '../core/store.js';
 import { createLocalReader } from '../core/local-reader.js';
+import { platform } from '../core/platform.js';
 import {
   el, $, spinner, emptyState, errorBox, sectionHeader, icon, btn, iconBtn,
   toast, confirmDialog, chip,
@@ -94,6 +95,8 @@ function buildStorageStrip() {
 // ── Queue list (grouped: In progress / Completed) ────────────────────────────
 
 function paintQueue(view, host) {
+  // An engine that can hold its queue gets the per-status list with queue controls.
+  if (typeof downloads.queuePaused === 'function') { paintControlledQueue(view, host); return; }
   const rows = downloads.list();
   if (!rows.length) {
     host.replaceChildren(emptyState('No downloads yet — open a manga and tap Download.', 'download'));
@@ -133,7 +136,92 @@ function paintQueue(view, host) {
     frag.appendChild(list);
   }
 
-  host.replaceChildren(frag);
+  replaceDownloadQueue(host, frag);
+}
+
+// Progress updates rebuild every row, so put keyboard focus back on the same control after a
+// repaint: the queue action it was on, or the same-labelled button of the same download.
+function replaceDownloadQueue(host, fragment) {
+  const focused = document.activeElement;
+  const rowId = host.contains(focused) ? focused.closest('[data-download-id]')?.dataset.downloadId : null;
+  const action = host.contains(focused) ? focused.dataset.downloadQueueAction : null;
+  const label = focused?.getAttribute('aria-label') || focused?.getAttribute('title');
+  host.replaceChildren(fragment);
+  const target = action
+    ? [...host.querySelectorAll('[data-download-queue-action]')].find((node) => node.dataset.downloadQueueAction === action)
+    : rowId ? [...host.querySelectorAll('[data-download-id]')].find((node) => node.dataset.downloadId === rowId)?.querySelectorAll('button') : null;
+  const button = target && typeof target.focus === 'function'
+    ? target
+    : target ? [...target].find((node) => (node.getAttribute('aria-label') || node.getAttribute('title')) === label) : null;
+  if (button && !button.disabled) button.focus({ preventScroll: true });
+}
+
+// ── Controlled queue (engines with pause / resume / retry-failed) ────────────
+
+const pendingQueueControls = new Set();
+
+function paintControlledQueue(view, host) {
+  const rows = downloads.list();
+  const paused = downloads.queuePaused();
+  const fragment = document.createDocumentFragment();
+  // Each control runs once at a time; platform.mutate reports a failure, and the repaint shows
+  // the last state the engine confirmed.
+  const control = (label, key, operation, onSuccess) => {
+    const button = btn(label, {
+      variant: 'ghost', class: 'btn-sm',
+      onClick: async () => {
+        if (pendingQueueControls.has(key)) return;
+        pendingQueueControls.add(key);
+        paintControlledQueue(view, host);
+        try {
+          const result = await platform.mutate(operation);
+          onSuccess?.(result);
+        } catch {
+          // Already reported by platform.mutate.
+        } finally {
+          pendingQueueControls.delete(key);
+          if (host.isConnected) paintControlledQueue(view, host);
+        }
+      },
+    });
+    button.dataset.downloadQueueAction = key;
+    button.disabled = pendingQueueControls.has(key);
+    return button;
+  };
+  const ordinaryFailed = rows.filter((job) => job.status === 'FAILED' && job.errorCode !== 'SOURCE_VERIFICATION_REQUIRED');
+  const controls = el('div', { class: 'download-queue-controls' },
+    control(paused ? 'Resume queue' : 'Pause queue', 'pause', () => (paused ? downloads.resume() : downloads.pause())));
+  if (ordinaryFailed.length) {
+    controls.append(control(`Retry failed (${ordinaryFailed.length})`, 'retry-failed', () => downloads.retryFailed(),
+      (result) => toast(result.requeued ? `Queued ${result.requeued} failed chapters` : 'No failed chapters to retry')));
+  }
+  fragment.append(controls, el('p', { class: 'download-queue-guidance', role: 'status' },
+    paused ? 'Queue paused. Current chapters finish; queued chapters wait until you resume.' : 'Pausing lets current chapters finish and holds queued chapters.'));
+  if (!rows.length) fragment.append(emptyState('No downloads yet — open a manga and tap Download.', 'download'));
+  const groups = [['RUNNING', 'Running'], ['QUEUED', paused ? 'Queued · paused' : 'Queued'], ['FAILED', 'Failed'], ['COMPLETED', 'Completed'], ['CANCELLED', 'Cancelled']];
+  for (const [status, title] of groups) {
+    const group = rows.filter((job) => job.status === status);
+    if (!group.length) continue;
+    const actions = [];
+    if (status === 'RUNNING' || status === 'QUEUED') {
+      const active = rows.filter((job) => ACTIVE.has(job.status));
+      if (status === 'RUNNING' || !rows.some((job) => job.status === 'RUNNING')) {
+        // Awaited in place: platform.mutate is the only wrapper this mutation gets.
+        actions.push(control(`Cancel all (${active.length})`, 'cancel-all', async () => await downloads.cancelAll(), () => toast('Downloads cancelled')));
+      }
+    }
+    if (status === 'COMPLETED' && group.filter((job) => job.offline).length > 1) {
+      actions.push(control('Save all', 'save-all', () => downloads.saveBundle(group.filter((job) => job.offline).map((job) => job.id)),
+        (result) => toast(result.status === 'cancelled' ? 'Export cancelled' : result.ok ? `Saved ${result.count} chapters` : 'Nothing to save')));
+    }
+    fragment.append(sectionHeader(`${title} (${group.length})`, ...actions));
+    const list = el('div', { class: 'list' });
+    for (const job of group) list.append(downloadRow(view, job));
+    fragment.append(list);
+  }
+  for (const warning of downloads.warnings()) fragment.prepend(el('p', { role: 'status' }, warning.message));
+  if (downloads.error()) fragment.prepend(errorBox(downloads.error()), control('Retry loading downloads', 'reload', () => downloads.hydrate()));
+  replaceDownloadQueue(host, fragment);
 }
 
 function downloadRow(view, job) {
@@ -149,12 +237,13 @@ function downloadRow(view, job) {
 
   if (status === 'RUNNING' || status === 'QUEUED') {
     const determinate = status === 'RUNNING' && total > 0;
-    main.appendChild(el('div', { class: determinate ? 'progress' : 'progress indeterminate' },
+    const held = status === 'QUEUED' && downloads.queuePaused?.();
+    main.appendChild(el('div', { class: held ? 'progress queue-held' : determinate ? 'progress' : 'progress indeterminate' },
       el('span', determinate ? { style: { width: `${pct}%` } } : null)));
     main.appendChild(el('div', { class: 'sub dl-meta' },
       status === 'RUNNING'
         ? (total > 0 ? `${done} / ${total} pages · ${pct}%` : 'Fetching pages…')
-        : 'Queued'));
+        : (downloads.queuePaused?.() ? 'Queued · paused' : 'Queued')));
   } else if (status === 'COMPLETED') {
     main.appendChild(el('div', { class: 'sub dl-meta' },
       `${num(job.completedPages)} pages · ${fmtBytes(job.bytes)}`
@@ -187,7 +276,7 @@ function downloadRow(view, job) {
     actions.appendChild(iconBtn('trash', () => { downloads.remove(job.id); }, 'Remove'));
   }
 
-  return el('div', { class: 'row-item' }, main, actions);
+  return el('div', { class: 'row-item', 'data-download-id': job.id }, main, actions);
 }
 
 // ── Offline reader ──────────────────────────────────────────────────────────

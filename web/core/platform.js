@@ -5,6 +5,11 @@
 // where a hook would do.
 export const platform = {
   id: 'web',
+  // Runs a user-started write (a download queue control, say) and returns its result. The browser
+  // just runs it; the desktop also announces a failure in its service-error banner, then rethrows.
+  async mutate(operation) {
+    return operation();
+  },
 };
 
 export default platform;
