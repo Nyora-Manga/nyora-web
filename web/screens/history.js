@@ -23,6 +23,7 @@ import {
 } from '../core/ui.js';
 import { store, router } from '../core/store.js';
 import library from '../core/library.js';
+import { platform } from '../core/platform.js';
 
 export const meta = {
   title: 'History',
@@ -291,14 +292,14 @@ function resumeReading(row) {
   }
 }
 
-function removeRow(row, body, clearBtn, search) {
+async function removeRow(row, body, clearBtn, search) {
   const mangaId = mangaIdOf(row);
   if (!mangaId) {
     toast('This entry has no id to remove.');
     return;
   }
   try {
-    library.removeHistory({ mangaId });
+    await platform.mutate(() => library.removeHistory({ mangaId }));
     toast('Removed from history');
     paint(body, clearBtn, search);
   } catch (err) {
@@ -310,7 +311,7 @@ async function clearAll(body, clearBtn, search) {
   const ok = await confirmDialog('Clear your entire reading history? This cannot be undone.');
   if (!ok) return;
   try {
-    library.clearHistory();
+    await platform.mutate(() => library.clearHistory());
     toast('History cleared');
     // paint() detects the now-empty store and shows the empty state, hiding the
     // header action and search box.

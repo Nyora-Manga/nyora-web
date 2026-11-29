@@ -46,7 +46,7 @@ export function populatePreferencesCard(card, opts = {}) {
 
   async function applyAndFinish(entries) {
     try {
-      store.set({ showNsfw: show18 });
+      await platform.mutate(() => store.set({ showNsfw: show18 }));
       let ids = matchIds(entries);
       // Never leave an empty shelf (e.g. a language with only adult sources while
       // 18+ is off) — fall back to everything matching the 18+ rule.
@@ -124,9 +124,9 @@ export function populatePreferencesCard(card, opts = {}) {
     const themeSeg = segmented(
       [{ label: 'System', value: 'SYSTEM' }, { label: 'Dark', value: 'DARK' }, { label: 'Light', value: 'LIGHT' }],
       theme,
-      (v) => {
+      async (v) => {
         theme = v;
-        store.set({ appearance: v });
+        await platform.mutate(() => store.set({ appearance: v }));
         paintSchemeCards(); // card previews depend on the effective theme
         syncThemeAria();
       });
@@ -145,8 +145,8 @@ export function populatePreferencesCard(card, opts = {}) {
       swatches.replaceChildren(...COLOR_SCHEMES.map((s) => schemeCard(s, {
         active: s.id === current,
         appearance: effective,
-        onChoose: (node) => {
-          store.set({ accent: s.id });
+        onChoose: async (node) => {
+          await platform.mutate(() => store.set({ accent: s.id }));
           for (const c of swatches.children) c.classList.remove('active');
           node.classList.add('active');
         },

@@ -23,12 +23,13 @@ test('paged slides are located by their horizontal centre, or vertical centre fo
 
 const details = await readFile(new URL('../web/screens/details.js', import.meta.url), 'utf8');
 const inner = (source, name) => {
-  const start = source.indexOf(`  function ${name}(`);
+  const found = source.match(new RegExp(`\n  (async )?function ${name}\\(`));
+  const start = found ? found.index + 1 : -1;
   assert.ok(start >= 0, `${name} exists`);
   return source.slice(start, source.indexOf('\n  }\n', start) + 4);
 };
 
-test('reading one translation never marks another read', () => {
+test('reading one translation never marks another read', async () => {
   const en = [1, 2, 3].map((n) => ({ url: `en${n}`, number: n, branch: 'English' }));
   const es = [1, 2, 3].map((n) => ({ url: `es${n}`, number: n, branch: 'Español' }));
   const readingOrder = [...en, ...es].sort((a, b) => b.number - a.number);
@@ -39,7 +40,7 @@ test('reading one translation never marks another read', () => {
   const { derivedRead, markPreviousRead } = make({ chapterBranch, readingOrder, ascByNumber, overrides, mangaId: 'm', lastReadChapterUrl: () => 'en2', saveOverrides() {} });
   const read = derivedRead();
   assert.deepEqual(readingOrder.filter(read).map((c) => c.url).sort(), ['en1', 'en2']);
-  markPreviousRead(es[1]);
+  await markPreviousRead(es[1]);
   assert.deepEqual([...overrides.read].sort(), ['es1', 'es2']);
 });
 

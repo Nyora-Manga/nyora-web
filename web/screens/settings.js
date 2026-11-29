@@ -149,21 +149,21 @@ function buildAppearance() {
   section.append(settingRow('Theme', 'System follows your OS setting and switches live.',
     segmented([{ value: 'SYSTEM', label: 'System' }, { value: 'DARK', label: 'Dark' }, { value: 'LIGHT', label: 'Light' }],
       ['SYSTEM', 'LIGHT', 'DARK'].includes(prefs.appearance) ? prefs.appearance : 'DARK',
-      (v) => store.set({ appearance: v }))));
+      async (v) => await platform.mutate(() => store.set({ appearance: v })))));
   section.append(settingRow('Cover grid density', 'How many covers fit per row in Library, Explore and Search.',
-    segmented([{ value: 'S', label: 'Compact' }, { value: 'M', label: 'Comfort' }, { value: 'L', label: 'Large' }], prefs.gridSize || 'M', (v) => store.set({ gridSize: v }))));
+    segmented([{ value: 'S', label: 'Compact' }, { value: 'M', label: 'Comfort' }, { value: 'L', label: 'Large' }], prefs.gridSize || 'M', async (v) => await platform.mutate(() => store.set({ gridSize: v })))));
   section.append(settingRow('Dark style', 'Pure black saves OLED power; Soft uses Material grey surfaces.',
-    segmented([{ value: 'BLACK', label: 'Pure black' }, { value: 'SOFT', label: 'Soft' }], prefs.darkStyle === 'SOFT' ? 'SOFT' : 'BLACK', (v) => store.set({ darkStyle: v }))));
+    segmented([{ value: 'BLACK', label: 'Pure black' }, { value: 'SOFT', label: 'Soft' }], prefs.darkStyle === 'SOFT' ? 'SOFT' : 'BLACK', async (v) => await platform.mutate(() => store.set({ darkStyle: v })))));
   section.append(settingRow('Interface scale', 'Overall size of text and controls.',
-    segmented([{ value: 'S', label: 'Small' }, { value: 'M', label: 'Default' }, { value: 'L', label: 'Large' }], ['S', 'L'].includes(prefs.uiScale) ? prefs.uiScale : 'M', (v) => store.set({ uiScale: v }))));
+    segmented([{ value: 'S', label: 'Small' }, { value: 'M', label: 'Default' }, { value: 'L', label: 'Large' }], ['S', 'L'].includes(prefs.uiScale) ? prefs.uiScale : 'M', async (v) => await platform.mutate(() => store.set({ uiScale: v })))));
   section.append(settingRow('Show titles under covers', null,
-    switchToggle(prefs.showCardTitles !== false, (v) => store.set({ showCardTitles: v }))));
+    switchToggle(prefs.showCardTitles !== false, async (v) => await platform.mutate(() => store.set({ showCardTitles: v })))));
   section.append(settingRow('Compact sidebar', 'Icon-only navigation rail on desktop — more room for content.',
-    switchToggle(prefs.navRail === true, (v) => store.set({ navRail: v }))));
+    switchToggle(prefs.navRail === true, async (v) => await platform.mutate(() => store.set({ navRail: v })))));
   section.append(settingRow('Background blur effects', 'Frosted-glass surfaces. Turn off on low-power devices.',
-    switchToggle(prefs.noBlur !== true, (v) => store.set({ noBlur: !v }))));
+    switchToggle(prefs.noBlur !== true, async (v) => await platform.mutate(() => store.set({ noBlur: !v })))));
   section.append(settingRow('Reduce motion', 'Minimise page and interface animations.',
-    switchToggle(prefs.reduceMotion === true, (v) => store.set({ reduceMotion: v }))));
+    switchToggle(prefs.reduceMotion === true, async (v) => await platform.mutate(() => store.set({ reduceMotion: v })))));
   const appearance = prefs.appearance === 'LIGHT' ? 'LIGHT' : 'DARK';
   const cards = el('div', { class: 'scheme-cards' });
   // Any unknown/legacy stored value (old 'wallpaper'/'auto', raw hex) → default Sakura.
@@ -176,7 +176,7 @@ function buildAppearance() {
     cards.appendChild(schemeCard(scheme, {
       active: scheme.id === selectedId,
       appearance,
-      onChoose: (node) => { store.set({ accent: scheme.id }); clearActive(); node.classList.add('active'); },
+      onChoose: async (node) => { await platform.mutate(() => store.set({ accent: scheme.id })); clearActive(); node.classList.add('active'); },
     }));
   }
   section.append(field('Color scheme', cards, 'Sakura is the default accent.'));
@@ -192,11 +192,11 @@ function buildAppearance() {
   // affordance appears immediately; store.set re-themes live via resolveAccent
   // (no full-page reload).
   const rerender = () => section.replaceWith(buildAppearance());
-  picker.addEventListener('change', () => { store.set({ accent: picker.value }); rerender(); });
+  picker.addEventListener('change', async () => { await platform.mutate(() => store.set({ accent: picker.value })); rerender(); });
   section.append(settingRow('Custom accent', 'Overrides the color scheme with any color you like.',
     el('div', { class: 'row', style: { gap: '10px' } },
       picker,
-      isCustom ? btn('Use scheme', { variant: 'ghost', onClick: () => { store.set({ accent: 'sakura' }); rerender(); } }) : null,
+      isCustom ? btn('Use scheme', { variant: 'ghost', onClick: async () => { await platform.mutate(() => store.set({ accent: 'sakura' })); rerender(); } }) : null,
     )));
   return section;
 }
@@ -205,9 +205,9 @@ function buildReader() {
   const prefs = store.get();
   const r = prefs.reader || {};
   const section = el('section', { class: 'settings-section' });
-  section.append(settingRow('Default reading mode', 'New manga open in this mode; each title remembers its own override.', segmented([{ value: 'WEBTOON', label: 'Webtoon' }, { value: 'PAGED', label: 'Paged' }, { value: 'PAGED_RTL', label: 'Paged RTL' }, ...(platform.readerVerticalPages ? [{ value: 'VERTICAL', label: 'Vertical pages' }] : [])], r.mode, (v) => store.set({ reader: { mode: v } }))));
-  section.append(settingRow('Image fit', null, segmented([{ value: 'WIDTH', label: 'Width' }, { value: 'HEIGHT', label: 'Height' }], r.fit, (v) => store.set({ reader: { fit: v } }))));
-  section.append(settingRow('Prefetch next chapter', 'Preload the next chapter’s pages for seamless chapter turns.', switchToggle(r.prefetch, (v) => store.set({ reader: { prefetch: v } }))));
+  section.append(settingRow('Default reading mode', 'New manga open in this mode; each title remembers its own override.', segmented([{ value: 'WEBTOON', label: 'Webtoon' }, { value: 'PAGED', label: 'Paged' }, { value: 'PAGED_RTL', label: 'Paged RTL' }, ...(platform.readerVerticalPages ? [{ value: 'VERTICAL', label: 'Vertical pages' }] : [])], r.mode, async (v) => await platform.mutate(() => store.set({ reader: { mode: v } })))));
+  section.append(settingRow('Image fit', null, segmented([{ value: 'WIDTH', label: 'Width' }, { value: 'HEIGHT', label: 'Height' }], r.fit, async (v) => await platform.mutate(() => store.set({ reader: { fit: v } })))));
+  section.append(settingRow('Prefetch next chapter', 'Preload the next chapter’s pages for seamless chapter turns.', switchToggle(r.prefetch, async (v) => await platform.mutate(() => store.set({ reader: { prefetch: v } })))));
 
   const sliderRow = (label, sub, min, max, step, value, fmtVal, onChange) => {
     const valOut = el('span', { class: 'counter' }, fmtVal(value));
@@ -221,15 +221,15 @@ function buildReader() {
       input);
   };
   section.append(sliderRow('Default webtoon width', 'Column width on desktop; phones always use the full width.', 30, 100, 5,
-    Math.min(100, Math.max(30, Number(r.webtoonWidth) || 70)), (v) => `${v}%`, (v) => store.set({ reader: { webtoonWidth: v } })));
+    Math.min(100, Math.max(30, Number(r.webtoonWidth) || 70)), (v) => `${v}%`, async (v) => await platform.mutate(() => store.set({ reader: { webtoonWidth: v } }))));
   section.append(sliderRow('Auto-scroll speed', 'Default hands-free reading speed (a / space in the reader).', 1, 10, 1,
-    Math.min(10, Math.max(1, Number(r.autoScrollLevel) || 4)), (v) => `${v}/10`, (v) => store.set({ reader: { autoScrollLevel: v } })));
+    Math.min(10, Math.max(1, Number(r.autoScrollLevel) || 4)), (v) => `${v}/10`, async (v) => await platform.mutate(() => store.set({ reader: { autoScrollLevel: v } }))));
   section.append(settingRow('Keep screen awake', 'Hold a wake lock while reading so the display never sleeps.',
-    switchToggle(r.keepAwake !== false, (v) => store.set({ reader: { keepAwake: v } }))));
+    switchToggle(r.keepAwake !== false, async (v) => await platform.mutate(() => store.set({ reader: { keepAwake: v } })))));
   section.append(settingRow('Tap to turn pages', 'Paged modes: tapping the left/right edges turns the page.',
-    switchToggle(r.tapZones !== false, (v) => store.set({ reader: { tapZones: v } }))));
+    switchToggle(r.tapZones !== false, async (v) => await platform.mutate(() => store.set({ reader: { tapZones: v } })))));
   section.append(settingRow('Roll chapters at the edges', 'Webtoon: scrolling past the last page (or above the first) moves between chapters.',
-    switchToggle(r.edgeGestures !== false, (v) => store.set({ reader: { edgeGestures: v } }))));
+    switchToggle(r.edgeGestures !== false, async (v) => await platform.mutate(() => store.set({ reader: { edgeGestures: v } })))));
   return section;
 }
 
@@ -249,7 +249,7 @@ function buildExperimental() {
       el('div', { class: 'exp-banner-sub' },
         'On-device AI translation and colorization. Beta — everything runs in your browser; models download on first use and results can be slow or imperfect.'),
     ),
-    switchToggle(enabled, (v) => { store.set({ experimental: v }); rerender(); }),
+    switchToggle(enabled, async (v) => { await platform.mutate(() => store.set({ experimental: v })); rerender(); }),
   ));
 
   if (!enabled) {
@@ -304,18 +304,18 @@ function buildExpTranslation() {
 
   section.append(settingRow('Translate pages',
     { info: 'Show manga pages with speech bubbles translated in place. Runs on-device — pages never leave your browser. Also toggleable per manga in the reader. Models download on first use (Japanese ~123 MB; Chinese/English ~32 MB; Korean ~24 MB).' },
-    switchToggle(r.translate, (v) => store.set({ reader: { translate: v } }))));
+    switchToggle(r.translate, async (v) => await platform.mutate(() => store.set({ reader: { translate: v } })))));
   section.append(settingRow('Translate from',
     { info: 'Text-recognition language. Auto follows the manga source’s language.' },
-    select(TL_SOURCES, r.translateFrom || 'auto', (v) => store.set({ reader: { translateFrom: v } }))));
+    select(TL_SOURCES, r.translateFrom || 'auto', async (v) => await platform.mutate(() => store.set({ reader: { translateFrom: v } })))));
   section.append(settingRow('Translate to', null,
-    select(TL_LANGS, r.translateTo || 'en', (v) => store.set({ reader: { translateTo: v } }))));
+    select(TL_LANGS, r.translateTo || 'en', async (v) => await platform.mutate(() => store.set({ reader: { translateTo: v } })))));
 
   // Not under "AI refinement": the glossary now rewrites names before the plain
   // machine translation too, so it works with no API key at all.
   section.append(settingRow('Character names',
     { info: 'Look the series up on MangaBaka/AniList and its Fandom wiki, detect which characters actually appear on each page, and use their canonical names — e.g. 早川アキ → Aki Hayakawa — instead of letting the translator invent a reading. Works on its own with no API key, and also sharpens AI refinement.' },
-    switchToggle(store.get().aiFandom === true, (v) => store.set({ aiFandom: v }))));
+    switchToggle(store.get().aiFandom === true, async (v) => await platform.mutate(() => store.set({ aiFandom: v })))));
 
   section.append(el('h3', { class: 'exp-h3' }, 'AI refinement'));
   const AI_PLACEHOLDERS = {
@@ -326,7 +326,7 @@ function buildExpTranslation() {
   const aiField = (label, key, type) => {
     const input = el('input', { class: 'input', type, autocomplete: 'off', spellcheck: 'false' });
     input.value = store.get()[key] || '';
-    input.addEventListener('change', () => { store.set({ [key]: input.value.trim() }); toast('Saved'); });
+    input.addEventListener('change', async () => { await platform.mutate(() => store.set({ [key]: input.value.trim() })); toast('Saved'); });
     aiInputs[key] = input;
     return settingRow(label, key === 'aiEndpoint' || key === 'aiModel'
       ? { info: (key === 'aiEndpoint' && platform.copy.aiEndpointInfo) || 'Leave empty to use the provider default.' } : null, input);
@@ -341,7 +341,7 @@ function buildExpTranslation() {
     { info: platform.copy.aiRefineInfo || 'Refine each translated page with a language model for coherence. OpenAI style covers OpenAI, OpenRouter, Groq and local Ollama; Anthropic covers Claude. Leave the API key empty to disable. The key is stored only in this browser.' },
     segmented([{ value: 'openai', label: 'OpenAI' }, { value: 'anthropic', label: 'Anthropic' }],
       store.get().aiProvider === 'anthropic' ? 'anthropic' : 'openai',
-      (v) => { store.set({ aiProvider: v }); paintAiPlaceholders(v); })));
+      async (v) => { await platform.mutate(() => store.set({ aiProvider: v })); paintAiPlaceholders(v); })));
   section.append(aiField('API endpoint', 'aiEndpoint', 'url'));
   section.append(aiField('API key', 'aiApiKey', 'password'));
   section.append(aiField('Model', 'aiModel', 'text'));
@@ -360,7 +360,7 @@ function buildExpColorization() {
   const section = el('section', { class: 'settings-section' });
 
   // Colorize toggle — locked until the model is present.
-  const czToggle = switchToggle(r.colorize === true, (v) => store.set({ reader: { colorize: v } }));
+  const czToggle = switchToggle(r.colorize === true, async (v) => await platform.mutate(() => store.set({ reader: { colorize: v } })));
   const czInput = czToggle.querySelector('input');
   czInput.disabled = true;
   const czRow = settingRow('Colorize pages',
@@ -463,7 +463,7 @@ function buildContent() {
   addAdultRow.style.display = prefs.showNsfw ? '' : 'none';
   section.append(settingRow('Show 18+ sources', 'Show adult sources in Explore and search. Sources hidden by setup are restored; manually removed sources stay removed.',
     switchToggle(prefs.showNsfw, async (v) => {
-      store.set({ showNsfw: v });
+      await platform.mutate(() => store.set({ showNsfw: v }));
       addAdultRow.style.display = v ? '' : 'none';
       if (v) {
         try { await api.enableSetupNsfwSources(); }
@@ -472,10 +472,10 @@ function buildContent() {
       window.dispatchEvent(new CustomEvent('nyora:sources-synced'));
     })));
   section.append(addAdultRow);
-  section.append(settingRow('Keep 18+ out of history', 'Don’t save adult manga to your reading history.', switchToggle(prefs.noNsfwHistory, (v) => store.set({ noNsfwHistory: v }))));
-  section.append(settingRow('Incognito mode', 'Pause reading history entirely — nothing you open is recorded until this is turned off.', switchToggle(prefs.incognito, (v) => { store.set({ incognito: v }); toast(v ? 'Incognito on — history paused' : 'Incognito off'); })));
+  section.append(settingRow('Keep 18+ out of history', 'Don’t save adult manga to your reading history.', switchToggle(prefs.noNsfwHistory, async (v) => await platform.mutate(() => store.set({ noNsfwHistory: v })))));
+  section.append(settingRow('Incognito mode', 'Pause reading history entirely — nothing you open is recorded until this is turned off.', switchToggle(prefs.incognito, async (v) => { await platform.mutate(() => store.set({ incognito: v })); toast(v ? 'Incognito on — history paused' : 'Incognito off'); })));
   section.append(settingRow('Universal search scope', 'Pinned searches only the sources you pinned in Explore (faster, curated); All installed searches everything.',
-    segmented([{ value: 'pinned', label: 'Pinned' }, { value: 'all', label: 'All installed' }], prefs.searchScope === 'all' ? 'all' : 'pinned', (v) => store.set({ searchScope: v }))));
+    segmented([{ value: 'pinned', label: 'Pinned' }, { value: 'all', label: 'All installed' }], prefs.searchScope === 'all' ? 'all' : 'pinned', async (v) => await platform.mutate(() => store.set({ searchScope: v })))));
   section.append(settingRow(
     'Languages & sources',
     'Re-pick your languages and content preference; reseeds the installed sources.',

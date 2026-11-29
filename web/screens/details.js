@@ -192,17 +192,17 @@ function buildDetails(view, sid, url, manga, chapters, params) {
     return isDerived(c);
   }
   function unreadCount() { return readingOrder.filter((c) => !isRead(c)).length; }
-  function setRead(c, read) {
+  async function setRead(c, read) {
     if (read) { overrides.read.add(c.url); overrides.unread.delete(c.url); }
     else { overrides.unread.add(c.url); overrides.read.delete(c.url); }
-    saveOverrides(mangaId, overrides);
+    await saveOverrides(mangaId, overrides);
   }
-  function markPreviousRead(c) {
+  async function markPreviousRead(c) {
     const n = Number(c.number) || 0;
     for (const x of ascByNumber) {
       if (chapterBranch(x) === chapterBranch(c) && (Number(x.number) || 0) <= n) { overrides.read.add(x.url); overrides.unread.delete(x.url); }
     }
-    saveOverrides(mangaId, overrides);
+    await saveOverrides(mangaId, overrides);
   }
 
   // ── LEFT: info panel ──────────────────────────────────────────────────────
@@ -240,7 +240,7 @@ function buildDetails(view, sid, url, manga, chapters, params) {
     const lbl = $('span:not(.icon)', favBtn);
     if (lbl) lbl.textContent = favourited ? 'In library' : 'Add to library';
   }
-  favBtn.addEventListener('click', () => {
+  favBtn.addEventListener('click', async () => {
     // Persist BOTH cover sizes (falling back to the cached grid thumb) so the
     // library/history cards always have a cover to show — not a blank tile.
     const favManga = {
@@ -250,7 +250,7 @@ function buildDetails(view, sid, url, manga, chapters, params) {
       coverUrl: clean(manga.coverUrl) || clean(hint.coverUrl) || clean(manga.largeCoverUrl) || '',
       largeCoverUrl: clean(manga.largeCoverUrl) || clean(hint.largeCoverUrl) || clean(manga.coverUrl) || '',
     };
-    try { const res = library.toggleFavourite(favManga); favourited = !!(res && res.favourited); paintFav(); }
+    try { const res = await platform.mutate(() => library.toggleFavourite(favManga)); favourited = !!(res && res.favourited); paintFav(); }
     catch (e) { toast(e.message || 'Error'); }
   });
   paintFav();
@@ -372,8 +372,8 @@ function buildDetails(view, sid, url, manga, chapters, params) {
       onClick: () => { if (state2.sortKey === 'date') state2.asc = !state2.asc; else { state2.sortKey = 'date'; state2.asc = false; } renderRows(); } },
   ], r.left, r.bottom + 6); }, 'Sort');
   const markAllBtn = iconBtn('check', (e) => { const r = e.currentTarget.getBoundingClientRect(); contextMenu([
-    { label: 'Mark all as read', icon: 'check', onClick: () => { for (const c of readingOrder) { overrides.read.add(c.url); overrides.unread.delete(c.url); } saveOverrides(mangaId, overrides); renderRows(); toast('Marked all read'); } },
-    { label: 'Mark all as unread', onClick: () => { for (const c of readingOrder) { overrides.unread.add(c.url); overrides.read.delete(c.url); } saveOverrides(mangaId, overrides); renderRows(); toast('Marked all unread'); } },
+    { label: 'Mark all as read', icon: 'check', onClick: async () => { for (const c of readingOrder) { overrides.read.add(c.url); overrides.unread.delete(c.url); } await saveOverrides(mangaId, overrides); renderRows(); toast('Marked all read'); } },
+    { label: 'Mark all as unread', onClick: async () => { for (const c of readingOrder) { overrides.unread.add(c.url); overrides.read.delete(c.url); } await saveOverrides(mangaId, overrides); renderRows(); toast('Marked all unread'); } },
   ], r.left, r.bottom + 6); }, 'Mark');
 
   const branches = [...new Set(chapters.map(chapterBranch))];
@@ -453,9 +453,9 @@ function buildChapterRow(ctx, chapter, index) {
   if (dateStr) metaParts.push(dateStr);
   if (scanlator) metaParts.push(scanlator);
 
-  const dlBtn = iconBtn(downloaded ? 'check' : 'download', (e) => {
+  const dlBtn = iconBtn(downloaded ? 'check' : 'download', async (e) => {
     e.stopPropagation();
-    const res = downloads.enqueue([downloadDesc(sid, url, mangaId, mangaTitle, chapter, index)]);
+    const res = await platform.mutate(() => downloads.enqueue([downloadDesc(sid, url, mangaId, mangaTitle, chapter, index)]));
     if (res.added) toast('Queued ' + title);
     else if (res.requeued) toast('Re-queued ' + title);
     else if (downloaded) toast('Already downloaded');
@@ -470,11 +470,11 @@ function buildChapterRow(ctx, chapter, index) {
     const r = e.currentTarget.getBoundingClientRect();
     contextMenu([
       { label: read ? 'Mark as unread' : 'Mark as read', icon: read ? 'close' : 'check',
-        onClick: () => { ctx.setRead(chapter, !read); ctx.rerender(); } },
+        onClick: async () => { await platform.mutate(() => ctx.setRead(chapter, !read)); ctx.rerender(); } },
       { label: 'Mark previous as read', icon: 'check',
-        onClick: () => { ctx.markPreviousRead(chapter); ctx.rerender(); } },
+        onClick: async () => { await platform.mutate(() => ctx.markPreviousRead(chapter)); ctx.rerender(); } },
       { label: downloaded ? 'Downloaded' : 'Download', icon: 'download',
-        onClick: () => { downloads.enqueue([downloadDesc(sid, url, mangaId, mangaTitle, chapter, index)]); toast('Queued ' + title); } },
+        onClick: async () => { await platform.mutate(() => downloads.enqueue([downloadDesc(sid, url, mangaId, mangaTitle, chapter, index)])); toast('Queued ' + title); } },
     ], r.left, r.bottom + 6);
   }, 'More');
   menuBtn.classList.add('d2-more');
@@ -619,11 +619,11 @@ function openDownloadDialog(sid, url, mangaId, title, chapters) {
   // ── footer ──
   const countText = el('span', { class: 'dl-count' });
   const goBtn = btn('Download', { variant: 'accent', icon: 'download' });
-  goBtn.addEventListener('click', () => {
+  goBtn.addEventListener('click', async () => {
     if (!selected.size) { toast('Select at least one chapter'); return; }
     const descs = [];
     chapters.forEach((c, i) => { if (selected.has(c.url)) descs.push(downloadDesc(sid, url, mangaId, title, c, i)); });
-    const res = downloads.enqueue(descs);
+    const res = await platform.mutate(() => downloads.enqueue(descs));
     const msgs = [];
     if (res.added) msgs.push(`${res.added} queued`);
     if (res.requeued) msgs.push(`${res.requeued} re-queued`);
@@ -663,7 +663,7 @@ function lastReadChapterUrl(mangaId, readingOrder) {
   return '';
 }
 
-function openCategories(manga, mangaId) {
+async function openCategories(manga, mangaId) {
   const body = el('div', { class: 'list' });
   modal({
     title: 'Add to category',
@@ -672,7 +672,7 @@ function openCategories(manga, mangaId) {
   });
 
   if (!library.isFavourite(mangaId)) {
-    library.toggleFavourite(manga);
+    await platform.mutate(() => library.toggleFavourite(manga));
   }
 
   function refresh() {
@@ -694,12 +694,12 @@ function openCategories(manga, mangaId) {
       for (const cat of list) {
         const isOn = assignedIds.has(cat.id);
         const toggle = chip(isOn ? 'In list' : 'Add', { active: isOn });
-        toggle.addEventListener('click', () => {
+        toggle.addEventListener('click', async () => {
           try {
             if (assignedIds.has(cat.id)) {
-              library.removeFromCategory({ mangaId, categoryId: cat.id });
+              await platform.mutate(() => library.removeFromCategory({ mangaId, categoryId: cat.id }));
             } else {
-              library.addToCategory({ mangaId, categoryId: cat.id });
+              await platform.mutate(() => library.addToCategory({ mangaId, categoryId: cat.id }));
             }
             refresh();
           } catch (e) {
@@ -716,12 +716,12 @@ function openCategories(manga, mangaId) {
     const input = el('input', { class: 'field', type: 'text', placeholder: 'New category name' });
     const createBtn = btn('Create', {
       variant: 'accent', icon: 'plus',
-      onClick: () => {
+      onClick: async () => {
         const name = input.value.trim();
         if (!name) { toast('Enter a category name'); return; }
         try {
-          const res = library.createCategory(name);
-          if (res && res.id) library.addToCategory({ mangaId, categoryId: res.id });
+          const res = await platform.mutate(() => library.createCategory(name));
+          if (res && res.id) await platform.mutate(() => library.addToCategory({ mangaId, categoryId: res.id }));
           input.value = '';
           refresh();
         } catch (e) {
@@ -800,7 +800,7 @@ function openTracking(manga, mangaId, title, currentChapter = 0) {
       Array.from({ length: 11 }, (_, i) => ({ value: String(i), label: i === 0 ? 'Score' : String(i) })), String(score10),
       (v) => tracking.setState(t.slug, mediaId, { score: Number(v) / 10 }).then((r) => toast(r.ok ? 'Score set' : (r.error || 'Update failed'))),
       { label: `${t.name} score` });
-    const unlinkBtn = iconBtn('trash', () => { tracking.unlink(t.slug, mangaId); toast(`${t.name} unlinked`); refresh(); }, 'Unlink');
+    const unlinkBtn = iconBtn('trash', async () => { await platform.mutate(() => tracking.unlink(t.slug, mangaId)); toast(`${t.name} unlinked`); refresh(); }, 'Unlink');
 
     return el('div', { class: 'row-item' },
       el('div', { class: 'row-main' },
@@ -826,7 +826,7 @@ function openTracking(manga, mangaId, title, currentChapter = 0) {
             el('div', { class: 'name' }, r.title || 'Untitled'),
             r.altTitle ? el('div', { class: 'sub' }, r.altTitle) : null));
         pick.addEventListener('click', async () => {
-          tracking.link(t.slug, mangaId, r.id);
+          await platform.mutate(() => tracking.link(t.slug, mangaId, r.id));
           try { await tracking.setState(t.slug, r.id, { status: 'reading' }); } catch { /* ignore */ }
           toast(`Tracked on ${t.name}`);
           refresh();

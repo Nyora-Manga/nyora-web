@@ -117,7 +117,7 @@ function paintQueue(view, host) {
   if (active.length) {
     const cancelAll = btn(`Cancel all (${active.length})`, {
       variant: 'ghost', class: 'btn-danger btn-sm', icon: 'close',
-      onClick: () => { downloads.cancelAll(); toast('Cancelling downloads'); },
+      onClick: async () => { await platform.mutate(() => downloads.cancelAll()); toast('Cancelling downloads'); },
     });
     frag.appendChild(sectionHeader(`In progress (${active.length})`, cancelAll));
     const list = el('div', { class: 'list' });
@@ -284,7 +284,7 @@ function downloadRow(view, job) {
   const actions = el('div', { class: 'row-actions' }, statusChip(status, job));
 
   if (ACTIVE.has(status)) {
-    actions.appendChild(iconBtn('close', () => { downloads.cancel(job.id); }, 'Cancel'));
+    actions.appendChild(iconBtn('close', async () => { await platform.mutate(() => downloads.cancel(job.id)); }, 'Cancel'));
   }
   if (status === 'COMPLETED' && job.offline) {
     actions.appendChild(iconBtn('eye', () => openOfflineReader(view, job), 'Read offline'));
@@ -294,7 +294,7 @@ function downloadRow(view, job) {
     }, 'Save to device'));
   }
   if (status === 'FAILED' || status === 'CANCELLED' || (status === 'COMPLETED' && job.warning)) {
-    actions.appendChild(iconBtn('refresh', () => { downloads.retry(job.id); toast('Retrying'); }, 'Retry'));
+    actions.appendChild(iconBtn('refresh', async () => { await platform.mutate(() => downloads.retry(job.id)); toast('Retrying'); }, 'Retry'));
   }
   if (!ACTIVE.has(status)) {
     actions.appendChild(iconBtn('trash', async () => { if (await confirmDialog('Delete this download and its offline files?')) await downloads.remove(job.id); }, 'Remove'));

@@ -140,9 +140,9 @@ export function render(view, params) {
 
   // Language filter row — a Material dropdown, rebuilt once sources load.
   const langHost = el('span', { class: 'search-lang-host' });
-  const onLangChange = (v) => {
+  const onLangChange = async (v) => {
     lang = v;
-    setLangPref(lang);
+    await setLangPref(lang);
     if (query) runSearch(); else renderEmpty();
   };
   langHost.appendChild(menuSelect([{ value: 'all', label: 'All languages' }], 'all', onLangChange));
@@ -174,10 +174,10 @@ export function render(view, params) {
 
   // Populate the language dropdown from the loaded source set, keeping the
   // persisted selection if it's still available (else falling back to 'all').
-  function populateLangSelect() {
+  async function populateLangSelect() {
     const opts = languageOptions(allSources || []);
     const available = new Set(['all', ...opts.map((o) => o.code || '')]);
-    if (!available.has(lang)) { lang = 'all'; setLangPref('all'); }
+    if (!available.has(lang)) { lang = 'all'; await setLangPref('all'); }
     const items = [
       { value: 'all', label: `All languages (${(allSources || []).length})` },
       ...opts.map((o) => ({ value: o.code || '', label: `${o.label} (${o.count})` })),
@@ -356,7 +356,7 @@ export function render(view, params) {
           btn('Clear', {
             variant: 'ghost',
             class: 'btn-sm',
-            onClick: () => { clearRecent(); renderEmpty(); },
+            onClick: async () => { await clearRecent(); renderEmpty(); },
           }),
         ),
         el('div', { class: 'search-recent-chips' },
@@ -406,7 +406,7 @@ export function render(view, params) {
     }
 
     // Only remember queries we actually ran against real sources.
-    pushRecent(query);
+    await pushRecent(query);
 
     // Pinned first, then the rest — results still stream in as they resolve.
     sources = sources.slice().sort((a, b) => (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0));

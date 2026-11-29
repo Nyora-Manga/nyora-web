@@ -473,27 +473,27 @@ export function render(view, params) {
   }
 
   function createCategory() {
-    promptDialog('New collection', '').then((title) => {
+    promptDialog('New collection', '').then(async (title) => {
       const t = (title || '').trim();
       if (!t) return;
-      try { library.createCategory(t); toast('Collection created'); reloadCategories(); }
+      try { await platform.mutate(() => library.createCategory(t)); toast('Collection created'); reloadCategories(); }
       catch (e) { toast('Failed: ' + e.message); }
     });
   }
 
   function renameCategory(cat) {
-    promptDialog('Rename collection', cat.title).then((title) => {
+    promptDialog('Rename collection', cat.title).then(async (title) => {
       const t = (title || '').trim();
       if (!t || t === cat.title) return;
-      try { library.renameCategory(cat.id, t); toast('Renamed'); reloadCategories(); }
+      try { await platform.mutate(() => library.renameCategory(cat.id, t)); toast('Renamed'); reloadCategories(); }
       catch (e) { toast('Failed: ' + e.message); }
     });
   }
 
   function deleteCategory(cat) {
-    confirmDialog(`Delete the collection “${cat.title}”? Favourites in it are kept.`).then((ok) => {
+    confirmDialog(`Delete the collection “${cat.title}”? Favourites in it are kept.`).then(async (ok) => {
       if (!ok) return;
-      try { library.deleteCategory(cat.id); toast('Deleted'); reloadCategories(); }
+      try { await platform.mutate(() => library.deleteCategory(cat.id)); toast('Deleted'); reloadCategories(); }
       catch (e) { toast('Failed: ' + e.message); }
     });
   }

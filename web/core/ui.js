@@ -879,9 +879,9 @@ export function card(manga, onClick) {
       {
         icon: 'heart',
         label: fav ? 'Remove from favourites' : 'Add to favourites',
-        onClick: () => {
+        onClick: async () => {
           try {
-            library.toggleFavourite(manga);
+            await platform.mutate(() => library.toggleFavourite(manga));
             toast(fav ? 'Removed from favourites' : 'Added to favourites');
           } catch { toast('Could not update favourites'); }
         },
