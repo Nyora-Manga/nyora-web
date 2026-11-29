@@ -23,9 +23,12 @@
 // WebGPU is tried first for the heavy encoders; everything falls back to wasm.
 //
 // Protocol:  {type:'init'} → progress*/ready|init-error
-//            {type:'page', id, bitmap, lang} →
-//                page-result {id, blocks:[{x,y,w,h,text,bg}]}
+//            {type:'page', id, bitmap, lang, bubbleLayout} →
+//                page-result {id, blocks:[{x,y,w,h,text,bg,layoutBoxes?}]}
 //              | page-error {id, error}
+//            layoutBoxes (bubble-interior boxes to letter in) only when bubbleLayout is set.
+
+import { addBubbleLayouts } from './bubble-layout.js';
 
 // onnxruntime is SELF-HOSTED (web/vendor/ort/). It used to load from jsDelivr,
 // but a dynamic import() cannot carry an integrity attribute and neither can
@@ -127,7 +130,7 @@ self.onmessage = (ev) => {
   } else if (m.type === 'page') {
     queue = queue
       .then(() => ensureInit())
-      .then(() => handlePage(m.id, m.bitmap, m.lang || 'ja'))
+      .then(() => handlePage(m.id, m.bitmap, m.lang || 'ja', m.bubbleLayout === true))
       .catch((e) => post({ type: 'page-error', id: m.id, error: String((e && e.message) || e), fatal: isMemoryFailure(e) }))
       .finally(() => { try { m.bitmap.close(); } catch { /* already closed */ } });
   }
@@ -801,7 +804,7 @@ function sampleBg(ctx, x, y, w, h) {
   return `rgb(${best.join(',')})`;
 }
 
-async function handlePage(id, bitmap, lang) {
+async function handlePage(id, bitmap, lang, bubbleLayout) {
   let src;
   const crops = new Set();
   try {
@@ -923,7 +926,7 @@ async function handlePage(id, bitmap, lang) {
         if (text && !junk.test(text) && !isWatermark(text) && !isGarbled(text)) blocks.push({ ...r, text });
       }
     }
-    post({ type: 'page-result', id, blocks });
+    post({ type: 'page-result', id, blocks: bubbleLayout ? addBubbleLayouts(sctx, blocks, W, H, rects) : blocks });
   } finally {
     bitmap.close();
     for (const crop of crops) releaseCanvas(crop);

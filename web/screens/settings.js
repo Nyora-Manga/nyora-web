@@ -1,46 +1,18 @@
-export function render(view, params) {
-  if (!matchMedia('(min-width:761px)').matches) return renderMobile(view, params);
-  view.replaceChildren();
-  const s=params && params.s;
-  const sub=params && params.sub;
-  const section=SECTIONS.find(item=>item.id===(s || 'appearance'));
-  if(!section){router.navigate('settings');return;}
-  view.append(sectionHeader('Settings'));
-  const list=el('nav',{class:'settings-nav reading-settings-categories','aria-label':'Settings categories'});
-  for(const item of SECTIONS){
-    const row=navRow(item.name,item.sub,item.icon,()=>router.navigate('settings',{s:item.id}));
-    if(item.id===section.id){row.classList.add('is-current');row.setAttribute('aria-current','page');}
-    list.append(row);
-  }
-  const detail=el('div',{class:'reading-settings-detail'});
-  const layout=el('div',{class:'reading-settings-layout'+(s?' has-selection':' is-hub')},list,detail);
-  view.append(layout);
-  if(s==='experimental' && sub && EXP_CHILDREN[sub]){
-    const child=EXP_CHILDREN[sub];
-    const back=iconBtn('back',()=>router.navigate('settings',{s:'experimental'}),'Back to Experimental');
-    detail.append(el('div',{class:'settings-subheader reading-settings-nested'},back,el('h1',null,child.name)));
-    if(store.get().experimental!==true)detail.append(el('p',{class:'exp-hint'},'Enable experimental features to use this.'));
-    detail.append(child.build());return;
-  }
-  const back=iconBtn('back',()=>router.navigate('settings'),'Back to settings');
-  detail.append(el('div',{class:'settings-subheader'},back,el('h1',null,section.name)),section.build());
-}
-
 // screens/settings.js — client-side preferences for the Nyora web SPA.
 
-import library from '../core/library.js';
 import { api } from '../core/api.js';
-import { downloads } from '../core/downloads.js';
 import { colorizeModelReady, downloadColorizeModel } from '../core/colorize/engine.js';
 import {
-  el, toast, btn, sectionHeader, confirmDialog, icon, iconBtn, menuSelect, m3Range, schemeCard, infoDot, segmented, stepper, m3Switch, modal, spinner,
+  el, toast, btn, sectionHeader, confirmDialog, icon, iconBtn, menuSelect, m3Range, schemeCard, segmented,
 } from '../core/ui.js';
 import {
   store, router, COLOR_SCHEMES, resolveAccent, detectBrowserAccent,
 } from '../core/store.js';
+import { platform } from '../core/platform.js';
 import sync from '../core/sync.js';
-import tracking from '../core/tracking.js';
-import { showPreferences } from './welcome.js';
+import { showPreferences } from './preferences.js';
+import { field, settingRow, switchToggle } from './settings-ui.js';
+import { sections } from './settings-sections.js';
 import { TL_LANGS, TL_SOURCES } from '../core/translate/mt.js';
 
 export const meta = {
@@ -49,55 +21,6 @@ export const meta = {
   icon: 'settings',
   order: 90,
 };
-
-function field(label, control, hint) {
-  return el('div', { class: 'field' },
-    label ? el('label', null, label) : null,
-    control,
-    hint ? el('span', { class: 'hint' }, hint) : null,
-  );
-}
-
-// settingRow(name, sub, control) — `sub` may be a short string (rendered
-// beneath the name) or, to keep the row terse, an { info: '…' } object that
-// tucks the explanation behind a small circled "!".
-//
-// The row auto-adapts to whatever control it's given so every case lays out
-// sanely — small controls (switch, button, dropdown) sit inline on the right;
-// wide/typed controls (text/URL/password inputs, textareas) drop onto their own
-// full-width line under the label instead of being crushed into the right slot.
-function controlLayout(node) {
-  if (!node || !node.tagName) return 'inline';
-  const tag = node.tagName.toLowerCase();
-  if (tag === 'textarea') return 'block';
-  if (tag === 'input') {
-    const t = (node.getAttribute('type') || 'text').toLowerCase();
-    // typed fields want the whole row; toggles/sliders/swatches stay inline.
-    return ['checkbox', 'radio', 'range', 'color', 'button', 'submit', 'reset', 'file'].includes(t)
-      ? 'inline' : 'block';
-  }
-  // helper-built filled fields carry the `.input` class on the element itself.
-  if (node.classList && node.classList.contains('input')) return 'block';
-  return 'inline';
-}
-function settingRow(name, sub, control) {
-  const info = sub && typeof sub === 'object' && sub.info ? sub.info : null;
-  const layout = controlLayout(control);
-  return el('div', { class: 'setting-row' + (layout === 'block' ? ' setting-row--stack' : '') },
-    el('div', { class: 'row-main' },
-      el('div', { class: 'name' }, name, info ? infoDot(info) : null),
-      (sub && !info) ? el('div', { class: 'sub' }, sub) : null,
-    ),
-    control ? el('div', { class: 'row-actions' }, control) : null,
-  );
-}
-
-function switchToggle(checked, onToggle) {
-  const input = el('input', { type: 'checkbox' });
-  input.checked = !!checked;
-  input.addEventListener('change', () => onToggle(input.checked));
-  return el('label', { class: 'switch' }, input, el('span', { class: 'slider' }));
-}
 
 // Colour-scheme preview cards are shared with onboarding — see schemeCard in
 // core/ui.js.
@@ -108,14 +31,14 @@ function switchToggle(checked, onToggle) {
 const SECTIONS = [
   { id: 'appearance', name: 'Appearance', sub: 'Theme and color scheme', icon: 'palette', build: buildAppearance },
   { id: 'reader', name: 'Reader', sub: 'Default reading mode, fit and prefetch', icon: 'book', build: buildReader },
-  { id: 'downloads', name: 'Downloads', sub: 'Format, concurrency and offline storage', icon: 'download', build: buildDownloads },
+  { id: 'downloads', name: 'Downloads', icon: 'download', ...sections.downloads },
   { id: 'content', name: 'Content', sub: '18+ sources, languages and sources', icon: 'eye', build: buildContent },
-  { id: 'sync', name: 'Cloud Sync', sub: 'Account, sync and restore', icon: 'refresh', build: buildSync },
-  { id: 'tracking', name: 'Tracking', sub: 'AniList, MyAnimeList and MangaBaka', icon: 'bookmark', build: buildTracking },
-  { id: 'backup', name: 'Backup & Data', sub: 'Export, import and clear data', icon: 'download', build: buildBackupData },
-  { id: 'advanced', name: 'Advanced', sub: 'Storage, caches and servers', icon: 'bars', build: buildAdvanced },
+  { id: 'sync', name: 'Cloud Sync', icon: 'refresh', ...sections.sync },
+  { id: 'tracking', name: 'Tracking', icon: 'bookmark', ...sections.tracking },
+  { id: 'backup', name: 'Backup & Data', icon: 'download', ...sections.backup },
+  { id: 'advanced', name: 'Advanced', icon: 'bars', ...sections.advanced },
   { id: 'experimental', name: 'Experimental', sub: 'On-device AI translation & colorization (beta)', icon: 'flask', build: buildExperimental },
-  { id: 'about', name: 'About', sub: 'Version, links and credits', icon: 'info', build: buildAbout },
+  { id: 'about', name: 'About', icon: 'info', ...sections.about },
 ];
 
 // A settings-hub row (icon + name + sub + chevron) that drills into a sub-page.
@@ -147,7 +70,12 @@ const EXP_CHILDREN = {
   colorization: { name: 'Colorization', sub: 'AI-colour black-and-white manga on-device', icon: 'droplet', build: buildExpColorization },
 };
 
-function renderMobile(view, params) {
+// Wide windows get the categories beside the open section; phones drill into one category at a
+// time. A host can ask for the wide layout at every width.
+const wideLayout = () => platform.readingRoom || matchMedia('(min-width:761px)').matches;
+
+export function render(view, params) {
+  if (wideLayout()) { renderReadingRoom(view, params); return; }
   view.replaceChildren();
   const s = params && params.s;
   const sub = params && params.sub;
@@ -183,32 +111,63 @@ function renderMobile(view, params) {
   view.append(section.build());
 }
 
+// Reading Room: categories beside the open section (Appearance by default), always visible.
+function renderReadingRoom(view, params) {
+  view.replaceChildren();
+  const s = params && params.s;
+  const sub = params && params.sub;
+  const section = SECTIONS.find((item) => item.id === (s || 'appearance'));
+  if (!section) { router.navigate('settings'); return; }
+  view.append(sectionHeader('Settings'));
+  const list = el('nav', { class: 'settings-nav reading-settings-categories', 'aria-label': 'Settings categories' });
+  for (const item of SECTIONS) {
+    const row = navRow(item.name, item.sub, item.icon, () => router.navigate('settings', { s: item.id }));
+    if (item.id === section.id) { row.classList.add('is-current'); row.setAttribute('aria-current', 'page'); }
+    list.append(row);
+  }
+  const detail = el('div', { class: 'reading-settings-detail' });
+  const layout = el('div', { class: 'reading-settings-layout' + (s ? ' has-selection' : ' is-hub') }, list, detail);
+  view.append(layout);
+  if (s === 'experimental' && sub && EXP_CHILDREN[sub]) {
+    const child = EXP_CHILDREN[sub];
+    const back = iconBtn('back', () => router.navigate('settings', { s: 'experimental' }), 'Back to Experimental');
+    detail.append(el('div', { class: 'settings-subheader reading-settings-nested' }, back, el('h1', null, child.name)));
+    if (store.get().experimental !== true) detail.append(el('p', { class: 'exp-hint' }, 'Enable experimental features to use this.'));
+    detail.append(child.build());
+    return;
+  }
+  const back = iconBtn('back', () => router.navigate('settings'), 'Back to settings');
+  detail.append(el('div', { class: 'settings-subheader' }, back, el('h1', null, section.name)), section.build());
+}
+
 function buildAppearance() {
   const prefs = store.get();
   const section = el('section', { class: 'settings-section' });
-  if (matchMedia('(min-width:761px)').matches) section.append(el('aside', {class:'reading-appearance-preview', 'aria-label':'Live appearance preview'},
-    el('span', {class:'reading-preview-marker', 'aria-hidden':'true'}),
-    el('span', {class:'reading-preview-label'}, 'LIVE PREVIEW'),
-    el('h3', null, 'Your reading room'),
-    el('p', null, 'A little space for your next chapter.')));
+  if (wideLayout()) {
+    section.append(el('aside', { class: 'reading-appearance-preview', 'aria-label': 'Live appearance preview' },
+      el('span', { class: 'reading-preview-marker', 'aria-hidden': 'true' }),
+      el('span', { class: 'reading-preview-label' }, 'LIVE PREVIEW'),
+      el('h3', null, 'Your reading room'),
+      el('p', null, 'A little space for your next chapter.')));
+  }
   section.append(settingRow('Theme', 'System follows your OS setting and switches live.',
     segmented([{ value: 'SYSTEM', label: 'System' }, { value: 'DARK', label: 'Dark' }, { value: 'LIGHT', label: 'Light' }],
       ['SYSTEM', 'LIGHT', 'DARK'].includes(prefs.appearance) ? prefs.appearance : 'DARK',
-      (v) => store.set({ appearance: v }))));
+      async (v) => await platform.mutate(() => store.set({ appearance: v })))));
   section.append(settingRow('Cover grid density', 'How many covers fit per row in Library, Explore and Search.',
-    segmented([{ value: 'S', label: 'Compact' }, { value: 'M', label: 'Comfort' }, { value: 'L', label: 'Large' }], prefs.gridSize || 'M', (v) => store.set({ gridSize: v }))));
+    segmented([{ value: 'S', label: 'Compact' }, { value: 'M', label: 'Comfort' }, { value: 'L', label: 'Large' }], prefs.gridSize || 'M', async (v) => await platform.mutate(() => store.set({ gridSize: v })))));
   section.append(settingRow('Dark style', 'Pure black saves OLED power; Soft uses Material grey surfaces.',
-    segmented([{ value: 'BLACK', label: 'Pure black' }, { value: 'SOFT', label: 'Soft' }], prefs.darkStyle === 'SOFT' ? 'SOFT' : 'BLACK', (v) => store.set({ darkStyle: v }))));
+    segmented([{ value: 'BLACK', label: 'Pure black' }, { value: 'SOFT', label: 'Soft' }], prefs.darkStyle === 'SOFT' ? 'SOFT' : 'BLACK', async (v) => await platform.mutate(() => store.set({ darkStyle: v })))));
   section.append(settingRow('Interface scale', 'Overall size of text and controls.',
-    segmented([{ value: 'S', label: 'Small' }, { value: 'M', label: 'Default' }, { value: 'L', label: 'Large' }], ['S', 'L'].includes(prefs.uiScale) ? prefs.uiScale : 'M', (v) => store.set({ uiScale: v }))));
+    segmented([{ value: 'S', label: 'Small' }, { value: 'M', label: 'Default' }, { value: 'L', label: 'Large' }], ['S', 'L'].includes(prefs.uiScale) ? prefs.uiScale : 'M', async (v) => await platform.mutate(() => store.set({ uiScale: v })))));
   section.append(settingRow('Show titles under covers', null,
-    switchToggle(prefs.showCardTitles !== false, (v) => store.set({ showCardTitles: v }))));
+    switchToggle(prefs.showCardTitles !== false, async (v) => await platform.mutate(() => store.set({ showCardTitles: v })))));
   section.append(settingRow('Compact sidebar', 'Icon-only navigation rail on desktop — more room for content.',
-    switchToggle(prefs.navRail === true, (v) => store.set({ navRail: v }))));
+    switchToggle(prefs.navRail === true, async (v) => await platform.mutate(() => store.set({ navRail: v })))));
   section.append(settingRow('Background blur effects', 'Frosted-glass surfaces. Turn off on low-power devices.',
-    switchToggle(prefs.noBlur !== true, (v) => store.set({ noBlur: !v }))));
+    switchToggle(prefs.noBlur !== true, async (v) => await platform.mutate(() => store.set({ noBlur: !v })))));
   section.append(settingRow('Reduce motion', 'Minimise page and interface animations.',
-    switchToggle(prefs.reduceMotion === true, (v) => store.set({ reduceMotion: v }))));
+    switchToggle(prefs.reduceMotion === true, async (v) => await platform.mutate(() => store.set({ reduceMotion: v })))));
   const appearance = prefs.appearance === 'LIGHT' ? 'LIGHT' : 'DARK';
   const cards = el('div', { class: 'scheme-cards' });
   // Any unknown/legacy stored value (old 'wallpaper'/'auto', raw hex) → default Sakura.
@@ -221,7 +180,7 @@ function buildAppearance() {
     cards.appendChild(schemeCard(scheme, {
       active: scheme.id === selectedId,
       appearance,
-      onChoose: (node) => { store.set({ accent: scheme.id }); clearActive(); node.classList.add('active'); },
+      onChoose: async (node) => { await platform.mutate(() => store.set({ accent: scheme.id })); clearActive(); node.classList.add('active'); },
     }));
   }
   section.append(field('Color scheme', cards, 'Sakura is the default accent.'));
@@ -237,66 +196,12 @@ function buildAppearance() {
   // affordance appears immediately; store.set re-themes live via resolveAccent
   // (no full-page reload).
   const rerender = () => section.replaceWith(buildAppearance());
-  picker.addEventListener('change', () => { store.set({ accent: picker.value }); rerender(); });
+  picker.addEventListener('change', async () => { await platform.mutate(() => store.set({ accent: picker.value })); rerender(); });
   section.append(settingRow('Custom accent', 'Overrides the color scheme with any color you like.',
     el('div', { class: 'row', style: { gap: '10px' } },
       picker,
-      isCustom ? btn('Use scheme', { variant: 'ghost', onClick: () => { store.set({ accent: 'sakura' }); rerender(); } }) : null,
+      isCustom ? btn('Use scheme', { variant: 'ghost', onClick: async () => { await platform.mutate(() => store.set({ accent: 'sakura' })); rerender(); } }) : null,
     )));
-  return section;
-}
-
-function dlBytes(n) {
-  const v = Number(n) || 0;
-  if (v <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.min(units.length - 1, Math.floor(Math.log(v) / Math.log(1024)));
-  return `${(v / Math.pow(1024, i)).toFixed(i ? 1 : 0)} ${units[i]}`;
-}
-
-function buildDownloads() {
-  const s = downloads.getSettings();
-  const section = el('section', { class: 'settings-section' });
-
-  section.append(settingRow('Archive format', 'CBZ opens in comic readers; ZIP is the same file, renamed.',
-    segmented([{ label: 'CBZ', value: 'CBZ' }, { label: 'ZIP', value: 'ZIP' }], s.format,
-      (v) => { downloads.saveSettings({ format: v }); toast(`Saving as ${v}`); })));
-
-  section.append(settingRow('Concurrent chapters', 'Chapters downloaded in parallel.',
-    stepper({ value: s.maxConcurrent, min: 1, max: 5, onChange: (v) => downloads.saveSettings({ maxConcurrent: v }) })));
-
-  section.append(settingRow('Parallel pages', 'Page images fetched at once per chapter.',
-    stepper({ value: s.imageConcurrency, min: 1, max: 8, onChange: (v) => downloads.saveSettings({ imageConcurrency: v }) })));
-
-  section.append(settingRow('Retries per page', 'Re-attempts before a page is skipped.',
-    stepper({ value: s.retries, min: 0, max: 5, onChange: (v) => downloads.saveSettings({ retries: v }) })));
-
-  section.append(settingRow('Keep for offline reading', 'Store downloaded chapters in this browser.',
-    m3Switch(s.keepOffline, (on) => {
-      downloads.saveSettings({ keepOffline: on });
-      if (!on) toast('New downloads will not be kept offline');
-    })));
-
-  section.append(settingRow('Auto-save to device', 'Also download each finished file to your computer.',
-    m3Switch(s.saveToDevice, (on) => downloads.saveSettings({ saveToDevice: on }))));
-
-  // Offline storage usage + clear actions.
-  const usage = el('div', { class: 'sub' });
-  const refresh = () => {
-    const c = downloads.counts();
-    const parts = [];
-    if (c.completed) parts.push(`${c.completed} chapter${c.completed === 1 ? '' : 's'}`);
-    parts.push(dlBytes(c.totalBytes));
-    usage.textContent = `${parts.join(' · ')} stored offline`;
-  };
-  refresh();
-  const clearDone = btn('Clear finished', { variant: 'ghost', class: 'btn-sm', icon: 'trash', onClick: async () => { const r = await downloads.clearCompleted(); toast(r.removed ? `Cleared ${r.removed}` : 'Nothing to clear'); refresh(); } });
-  const delAll = btn('Delete all', { variant: 'ghost', class: 'btn-sm btn-danger', icon: 'trash', onClick: async () => { if (!(await confirmDialog('Delete every download, including offline files?'))) return; const r = await downloads.clearAll(); toast(r.removed ? `Deleted ${r.removed}` : 'Nothing to delete'); refresh(); } });
-  section.append(el('div', { class: 'setting-row' },
-    el('div', { class: 'row-main' }, el('div', { class: 'name' }, 'Offline storage'), usage),
-    el('div', { class: 'row-actions' }, clearDone, delAll),
-  ));
-
   return section;
 }
 
@@ -304,9 +209,9 @@ function buildReader() {
   const prefs = store.get();
   const r = prefs.reader || {};
   const section = el('section', { class: 'settings-section' });
-  section.append(settingRow('Default reading mode', 'New manga open in this mode; each title remembers its own override.', segmented([{ value: 'WEBTOON', label: 'Webtoon' }, { value: 'PAGED', label: 'Paged' }, { value: 'PAGED_RTL', label: 'Paged RTL' }, {value:'VERTICAL',label:'Vertical pages'}], r.mode, (v) => store.set({ reader: { mode: v } }))));
-  section.append(settingRow('Image fit', null, segmented([{ value: 'WIDTH', label: 'Width' }, { value: 'HEIGHT', label: 'Height' }], r.fit, (v) => store.set({ reader: { fit: v } }))));
-  section.append(settingRow('Prefetch next chapter', 'Preload the next chapter’s pages for seamless chapter turns.', switchToggle(r.prefetch, (v) => store.set({ reader: { prefetch: v } }))));
+  section.append(settingRow('Default reading mode', 'New manga open in this mode; each title remembers its own override.', segmented([{ value: 'WEBTOON', label: 'Webtoon' }, { value: 'PAGED', label: 'Paged' }, { value: 'PAGED_RTL', label: 'Paged RTL' }, { value: 'VERTICAL', label: 'Vertical pages' }], r.mode, async (v) => await platform.mutate(() => store.set({ reader: { mode: v } })))));
+  section.append(settingRow('Image fit', null, segmented([{ value: 'WIDTH', label: 'Width' }, { value: 'HEIGHT', label: 'Height' }], r.fit, async (v) => await platform.mutate(() => store.set({ reader: { fit: v } })))));
+  section.append(settingRow('Prefetch next chapter', 'Preload the next chapter’s pages for seamless chapter turns.', switchToggle(r.prefetch, async (v) => await platform.mutate(() => store.set({ reader: { prefetch: v } })))));
 
   const sliderRow = (label, sub, min, max, step, value, fmtVal, onChange) => {
     const valOut = el('span', { class: 'counter' }, fmtVal(value));
@@ -320,15 +225,15 @@ function buildReader() {
       input);
   };
   section.append(sliderRow('Default webtoon width', 'Column width on desktop; phones always use the full width.', 30, 100, 5,
-    Math.min(100, Math.max(30, Number(r.webtoonWidth) || 70)), (v) => `${v}%`, (v) => store.set({ reader: { webtoonWidth: v } })));
+    Math.min(100, Math.max(30, Number(r.webtoonWidth) || 70)), (v) => `${v}%`, async (v) => await platform.mutate(() => store.set({ reader: { webtoonWidth: v } }))));
   section.append(sliderRow('Auto-scroll speed', 'Default hands-free reading speed (a / space in the reader).', 1, 10, 1,
-    Math.min(10, Math.max(1, Number(r.autoScrollLevel) || 4)), (v) => `${v}/10`, (v) => store.set({ reader: { autoScrollLevel: v } })));
+    Math.min(10, Math.max(1, Number(r.autoScrollLevel) || 4)), (v) => `${v}/10`, async (v) => await platform.mutate(() => store.set({ reader: { autoScrollLevel: v } }))));
   section.append(settingRow('Keep screen awake', 'Hold a wake lock while reading so the display never sleeps.',
-    switchToggle(r.keepAwake !== false, (v) => store.set({ reader: { keepAwake: v } }))));
+    switchToggle(r.keepAwake !== false, async (v) => await platform.mutate(() => store.set({ reader: { keepAwake: v } })))));
   section.append(settingRow('Tap to turn pages', 'Paged modes: tapping the left/right edges turns the page.',
-    switchToggle(r.tapZones !== false, (v) => store.set({ reader: { tapZones: v } }))));
+    switchToggle(r.tapZones !== false, async (v) => await platform.mutate(() => store.set({ reader: { tapZones: v } })))));
   section.append(settingRow('Roll chapters at the edges', 'Webtoon: scrolling past the last page (or above the first) moves between chapters.',
-    switchToggle(r.edgeGestures !== false, (v) => store.set({ reader: { edgeGestures: v } }))));
+    switchToggle(r.edgeGestures !== false, async (v) => await platform.mutate(() => store.set({ reader: { edgeGestures: v } })))));
   return section;
 }
 
@@ -348,7 +253,7 @@ function buildExperimental() {
       el('div', { class: 'exp-banner-sub' },
         'On-device AI translation and colorization. Beta — everything runs in your browser; models download on first use and results can be slow or imperfect.'),
     ),
-    switchToggle(enabled, (v) => { store.set({ experimental: v }); rerender(); }),
+    switchToggle(enabled, async (v) => { await platform.mutate(() => store.set({ experimental: v })); rerender(); }),
   ));
 
   if (!enabled) {
@@ -408,18 +313,18 @@ function buildExpTranslation() {
 
   section.append(settingRow('Translate pages',
     { info: 'Show manga pages with speech bubbles translated in place. Runs on-device — pages never leave your browser. Also toggleable per manga in the reader. Models download on first use (Japanese ~123 MB; Chinese/English ~32 MB; Korean ~24 MB).' },
-    switchToggle(r.translate, (v) => store.set({ reader: { translate: v } }))));
+    switchToggle(r.translate, async (v) => await platform.mutate(() => store.set({ reader: { translate: v } })))));
   section.append(settingRow('Translate from',
     { info: 'Text-recognition language. Auto follows the manga source’s language.' },
-    select(TL_SOURCES, r.translateFrom || 'auto', (v) => store.set({ reader: { translateFrom: v } }))));
+    select(TL_SOURCES, r.translateFrom || 'auto', async (v) => await platform.mutate(() => store.set({ reader: { translateFrom: v } })))));
   section.append(settingRow('Translate to', null,
-    select(TL_LANGS, r.translateTo || 'en', (v) => store.set({ reader: { translateTo: v } }))));
+    select(TL_LANGS, r.translateTo || 'en', async (v) => await platform.mutate(() => store.set({ reader: { translateTo: v } })))));
 
   // Not under "AI refinement": the glossary now rewrites names before the plain
   // machine translation too, so it works with no API key at all.
   section.append(settingRow('Character names',
     { info: 'Look the series up on MangaBaka/AniList and its Fandom wiki, detect which characters actually appear on each page, and use their canonical names — e.g. 早川アキ → Aki Hayakawa — instead of letting the translator invent a reading. Works on its own with no API key, and also sharpens AI refinement.' },
-    switchToggle(store.get().aiFandom === true, (v) => store.set({ aiFandom: v }))));
+    switchToggle(store.get().aiFandom === true, async (v) => await platform.mutate(() => store.set({ aiFandom: v })))));
 
   section.append(el('h3', { class: 'exp-h3' }, 'AI refinement'));
   const AI_PLACEHOLDERS = {
@@ -430,10 +335,10 @@ function buildExpTranslation() {
   const aiField = (label, key, type) => {
     const input = el('input', { class: 'input', type, autocomplete: 'off', spellcheck: 'false' });
     input.value = store.get()[key] || '';
-    input.addEventListener('change', () => { store.set({ [key]: input.value.trim() }); toast('Saved'); });
+    input.addEventListener('change', async () => { await platform.mutate(() => store.set({ [key]: input.value.trim() })); toast('Saved'); });
     aiInputs[key] = input;
     return settingRow(label, key === 'aiEndpoint' || key === 'aiModel'
-      ? { info: 'Leave empty to use the provider default.' } : null, input);
+      ? { info: (key === 'aiEndpoint' && platform.copy.aiEndpointInfo) || 'Leave empty to use the provider default.' } : null, input);
   };
   const paintAiPlaceholders = (provider) => {
     const ph = AI_PLACEHOLDERS[provider] || AI_PLACEHOLDERS.openai;
@@ -442,10 +347,10 @@ function buildExpTranslation() {
     if (aiInputs.aiApiKey) aiInputs.aiApiKey.placeholder = ph.key;
   };
   section.append(settingRow('API style',
-    { info: 'Refine each translated page with a language model for coherence. OpenAI style covers OpenAI, OpenRouter, Groq and local Ollama; Anthropic covers Claude. Leave the API key empty to disable. The key is stored only in this browser.' },
+    { info: platform.copy.aiRefineInfo || 'Refine each translated page with a language model for coherence. OpenAI style covers OpenAI, OpenRouter, Groq and local Ollama; Anthropic covers Claude. Leave the API key empty to disable. The key is stored only in this browser.' },
     segmented([{ value: 'openai', label: 'OpenAI' }, { value: 'anthropic', label: 'Anthropic' }],
       store.get().aiProvider === 'anthropic' ? 'anthropic' : 'openai',
-      (v) => { store.set({ aiProvider: v }); paintAiPlaceholders(v); })));
+      async (v) => { await platform.mutate(() => store.set({ aiProvider: v })); paintAiPlaceholders(v); })));
   section.append(aiField('API endpoint', 'aiEndpoint', 'url'));
   section.append(aiField('API key', 'aiApiKey', 'password'));
   section.append(aiField('Model', 'aiModel', 'text'));
@@ -464,7 +369,7 @@ function buildExpColorization() {
   const section = el('section', { class: 'settings-section' });
 
   // Colorize toggle — locked until the model is present.
-  const czToggle = switchToggle(r.colorize === true, (v) => store.set({ reader: { colorize: v } }));
+  const czToggle = switchToggle(r.colorize === true, async (v) => await platform.mutate(() => store.set({ reader: { colorize: v } })));
   const czInput = czToggle.querySelector('input');
   czInput.disabled = true;
   const czRow = settingRow('Colorize pages',
@@ -567,7 +472,7 @@ function buildContent() {
   addAdultRow.style.display = prefs.showNsfw ? '' : 'none';
   section.append(settingRow('Show 18+ sources', 'Show adult sources in Explore and search. Sources hidden by setup are restored; manually removed sources stay removed.',
     switchToggle(prefs.showNsfw, async (v) => {
-      store.set({ showNsfw: v });
+      await platform.mutate(() => store.set({ showNsfw: v }));
       addAdultRow.style.display = v ? '' : 'none';
       if (v) {
         try { await api.enableSetupNsfwSources(); }
@@ -576,10 +481,10 @@ function buildContent() {
       window.dispatchEvent(new CustomEvent('nyora:sources-synced'));
     })));
   section.append(addAdultRow);
-  section.append(settingRow('Keep 18+ out of history', 'Don’t save adult manga to your reading history.', switchToggle(prefs.noNsfwHistory, (v) => store.set({ noNsfwHistory: v }))));
-  section.append(settingRow('Incognito mode', 'Pause reading history entirely — nothing you open is recorded until this is turned off.', switchToggle(prefs.incognito, (v) => { store.set({ incognito: v }); toast(v ? 'Incognito on — history paused' : 'Incognito off'); })));
+  section.append(settingRow('Keep 18+ out of history', 'Don’t save adult manga to your reading history.', switchToggle(prefs.noNsfwHistory, async (v) => await platform.mutate(() => store.set({ noNsfwHistory: v })))));
+  section.append(settingRow('Incognito mode', 'Pause reading history entirely — nothing you open is recorded until this is turned off.', switchToggle(prefs.incognito, async (v) => { await platform.mutate(() => store.set({ incognito: v })); toast(v ? 'Incognito on — history paused' : 'Incognito off'); })));
   section.append(settingRow('Universal search scope', 'Pinned searches only the sources you pinned in Explore (faster, curated); All installed searches everything.',
-    segmented([{ value: 'pinned', label: 'Pinned' }, { value: 'all', label: 'All installed' }], prefs.searchScope === 'all' ? 'all' : 'pinned', (v) => store.set({ searchScope: v }))));
+    segmented([{ value: 'pinned', label: 'Pinned' }, { value: 'all', label: 'All installed' }], prefs.searchScope === 'all' ? 'all' : 'pinned', async (v) => await platform.mutate(() => store.set({ searchScope: v })))));
   section.append(settingRow(
     'Languages & sources',
     'Re-pick your languages and content preference; reseeds the installed sources.',
@@ -595,257 +500,6 @@ function buildContent() {
     }),
   ));
   return section;
-}
-
-function buildBackupData() {
-  const section = el('section', { class: 'settings-section' });
-  section.append(el('h2', null, 'Backup'));
-  section.append(el('p', { class: 'hint', style: { lineHeight: '1.6', margin: '0 0 12px' } },
-    'Web-only format (.json) — NOT compatible with backups from the other Nyora apps. ',
-    'To move your library between devices, sign in to the same account under ',
-    el('a', {
-      href: '#/settings?s=sync',
-      style: { color: 'var(--accent)', fontWeight: '650', textDecoration: 'none' },
-    }, 'Cloud Sync'),
-    ' instead.'));
-  const exportBtn = btn('Export', { icon: 'download', onClick: () => {
-    try {
-      const blob = new Blob([JSON.stringify(library.exportData(), null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = el('a', { href: url, download: `nyora-backup.json` });
-      a.click(); URL.revokeObjectURL(url); toast('Exported');
-    } catch (e) { toast('Export failed'); }
-  }});
-  const fileInput = el('input', { type: 'file', accept: '.json', style: { display: 'none' } });
-  fileInput.addEventListener('change', async () => {
-    const file = fileInput.files[0]; if (!file) return;
-    try { library.importData(JSON.parse(await file.text())); toast('Imported'); }
-    catch (e) { toast('Import failed'); }
-    finally { fileInput.value = ''; }
-  });
-  const importBtn = btn('Import', { icon: 'update', onClick: () => fileInput.click() });
-  section.append(el('div', { class: 'row' }, exportBtn, importBtn, fileInput));
-  section.append(el('h2', { style: { marginTop: '28px' } }, 'Data'));
-  section.append(settingRow('Clear history', 'Favourites kept.', btn('Clear', { variant: 'ghost', onClick: async () => { if (await confirmDialog('Clear history?')) { library.clearHistory(); toast('Cleared'); } } })));
-  section.append(settingRow('Erase everything', 'Permanent.', btn('Erase', { variant: 'ghost', class: 'btn-danger', onClick: async () => { if (await confirmDialog('Erase all?')) { library.clearAll(); toast('Erased'); } } })));
-  return section;
-}
-
-function buildSync() {
-    const section=el('section',{class:'settings-section desktop-sync'}),status=el('p',{class:'desktop-sync-status',role:'status'});
-    async function run(action){for(const button of section.querySelectorAll('button'))button.disabled=true;status.textContent='Working…';try{await action();await draw();}catch(error){status.textContent=error.message;for(const button of section.querySelectorAll('button'))button.disabled=false;}}
-    async function draw(){const account=sync.status();section.replaceChildren(el('p',{class:'desktop-sync-intro'},account.isAuthenticated?'Merge your library with your account whenever you choose.':'Sign in to sync your library across devices.'),status);status.textContent='';
-      const note=el('p',{class:'desktop-sync-note'},'Your library syncs across devices. Offline files and website sessions stay in this browser.');
-      if(account.isAuthenticated){section.append(el('p',{class:'desktop-sync-account'},'Signed in as '+account.email),el('div',{class:'desktop-sync-actions'},btn('Merge and sync',{variant:'accent',onClick:()=>run(async()=>{await sync.syncNow();toast('Library synced');})}),btn('Sign out',{variant:'ghost',onClick:()=>run(()=>sync.signOut())})),note);return;}
-      const email=el('input',{class:'input',type:'email',autocomplete:'email',placeholder:'Email','aria-label':'Email',required:true}),password=el('input',{class:'input',type:'password',autocomplete:'current-password',placeholder:'Password','aria-label':'Password',required:true});
-      const form=el('form',{class:'desktop-sync-form'},field('Email',email),field('Password',password),el('div',{class:'desktop-sync-actions'},btn('Sign in',{type:'submit',variant:'accent'}),btn('Create account',{variant:'ghost',onClick:()=>{if(form.reportValidity())run(async()=>{try{await sync.registerAndMigrate(email.value.trim(),password.value);}finally{password.value='';}});}})));
-      form.addEventListener('submit',event=>{event.preventDefault();run(async()=>{try{await sync.signInAndFetch(email.value.trim(),password.value);}finally{password.value='';}});});section.append(form,note);
-    }
-    draw().catch(error=>{status.textContent=error.message;section.append(status);});return section;
-  }
-
-async function runSync(working, fn, done, repaint, isRestore) {
-  toast(working);
-  try {
-    await fn();
-    if (repaint) repaint();
-    toast(done);
-    if (isRestore) {
-      // Notify other screens (e.g. history.js) that the library has been refreshed.
-      window.dispatchEvent(new CustomEvent('nyora:library-restored'));
-    }
-  } catch (e) {
-    toast(e && e.message ? e.message : 'Cloud sync failed');
-  }
-}
-
-function buildAdvanced() {
-  const section = el('section', { class: 'settings-section' });
-
-  // Storage usage + persistence (protects the AI models from quota eviction).
-  const usage = el('span', { class: 'hint' }, 'Calculating…');
-  const persistState = el('span', { class: 'hint' }, 'Checking…');
-  (async () => {
-    try {
-      const est = await navigator.storage.estimate();
-      usage.textContent = `${((est.usage || 0) / 1024 / 1024).toFixed(0)} MB used of ${((est.quota || 0) / 1024 / 1024 / 1024).toFixed(1)} GB`;
-    } catch { usage.textContent = 'Unavailable'; }
-    try {
-      persistState.textContent = (await navigator.storage.persisted()) ? 'Protected from eviction' : 'Best-effort (may be evicted)';
-    } catch { persistState.textContent = 'Unavailable'; }
-  })();
-  section.append(settingRow('Storage used', usage, null));
-  section.append(settingRow('Storage protection', persistState,
-    btn('Request', {
-      variant: 'ghost',
-      onClick: async () => {
-        try {
-          const ok = await navigator.storage.persist();
-          persistState.textContent = ok ? 'Protected from eviction' : 'Best-effort (may be evicted)';
-          toast(ok ? 'Storage protected' : 'Browser declined — keep using the app and try again');
-        } catch { toast('Not supported here'); }
-      },
-    })));
-
-  // Cached page/cover images (service-worker caches; safe to clear anytime).
-  section.append(settingRow('Image & API cache', 'Cached page images and chapter lists for offline reading.',
-    btn('Clear', {
-      variant: 'ghost',
-      onClick: async () => {
-        try {
-          const keys = await caches.keys();
-          const targets = keys.filter((k) => /-img$|-api$|-runtime$|-shell$/.test(k));
-          await Promise.all(targets.map((k) => caches.delete(k)));
-          toast(`Cleared ${targets.length} cache${targets.length === 1 ? '' : 's'}`);
-        } catch { toast('Could not clear caches'); }
-      },
-    })));
-
-  // Server endpoints (read-only — configured at deploy time in env.js).
-  const helper = (typeof window !== 'undefined' && window.NYORA_HELPER_URL) || '—';
-  const syncUrl = (typeof window !== 'undefined' && window.NYORA_SYNC_URL) || '—';
-  section.append(settingRow('Helper server', 'Source parsing and the image proxy.', el('code', { class: 'hint' }, helper)));
-  section.append(settingRow('Sync server', 'Cloud account and library sync.', el('code', { class: 'hint' }, syncUrl)));
-
-  section.append(settingRow('Update app', 'Check for a new version now and reload if one is waiting.',
-    btn('Check now', {
-      variant: 'ghost',
-      onClick: async () => {
-        try {
-          const reg = await navigator.serviceWorker.getRegistration();
-          if (reg) { await reg.update(); toast('Checked — reloading'); setTimeout(() => location.reload(), 600); }
-          else location.reload();
-        } catch { location.reload(); }
-      },
-    })));
-  section.append(settingRow('Reset all settings', 'Restore every preference to its default. Library, history and bookmarks are kept.',
-    btn('Reset', {
-      variant: 'ghost', class: 'btn-danger',
-      onClick: async () => {
-        if (!(await confirmDialog('Reset all settings to defaults?'))) return;
-        try { localStorage.removeItem('nyora.prefs'); location.reload(); } catch { toast('Could not reset'); }
-      },
-    })));
-  return section;
-}
-
-function buildAbout() {
-  const resources = el('nav', { class: 'desktop-about-links', 'aria-label': 'Application resources' });
-  for (const [label, href, glyph] of [
-    ['Website', 'https://nyora.xyz', 'globe'],
-    ['Project on GitHub', 'https://github.com/Nyora-Manga/nyora-web', 'github'],
-    ['Discord', 'https://discord.gg/3ZBHA8RtbR', 'discord'],
-    ['License', 'https://www.apache.org/licenses/LICENSE-2.0', 'book'],
-  ]) resources.append(el('a', { href, target: '_blank', rel: 'noopener noreferrer', class: 'btn btn-ghost' }, icon(glyph), el('span', null, label)));
-  return el('section', { class: 'settings-section about-section desktop-about' },
-    el('h2', null, 'Nyora'), el('p', { class: 'hint' }, 'Web edition'),
-    el('p', null, 'A manga reader with a personal library and offline reading.'), resources);
-}
-
-// ── Tracking ─────────────────────────────────────────────────────────────────
-
-function buildTracking() {
-  const section = el('section', { class: 'settings-section' });
-  const rerender = () => section.replaceWith(buildTracking());
-  section.append(el('p', { class: 'exp-hint' },
-    'Connect any of these services — you can enable several at once, and each linked '
-    + 'manga scrobbles to all of them once per chapter as you read. Use the toggle to '
-    + 'pause a service without signing out; link/change status per manga from a title’s '
-    + 'Tracking button. Tokens are stored on this device.'));
-  for (const t of tracking.TRACKERS) section.append(trackerRow(t, rerender));
-  return section;
-}
-
-function trackerRow(t, refresh) {
-  if (tracking.isConnected(t.slug)) {
-    const toggle = m3Switch(tracking.isEnabled(t.slug), (on) => tracking.setEnabled(t.slug, on));
-    const signOut = btn('Disconnect', {
-      variant: 'ghost', class: 'btn-sm btn-danger',
-      onClick: () => { tracking.disconnect(t.slug); toast(`${t.name} disconnected`); refresh(); },
-    });
-    return el('div', { class: 'setting-row' },
-      el('div', { class: 'row-main' },
-        el('div', { class: 'name' }, t.name),
-        el('div', { class: 'sub' }, 'Connected — scrobbling on chapter open')),
-      el('div', { class: 'row-actions', style: { gap: '8px' } }, toggle, signOut));
-  }
-  if (t.auth === 'password') return trackerPasswordRow(t, refresh);
-  const connectBtn = btn('Connect', {
-    variant: 'ghost', class: 'btn-sm',
-    onClick: async () => {
-      connectBtn.disabled = true;
-      try { await tracking.connect(t.slug); toast(`${t.name} connected`); refresh(); }
-      catch (e) { toast(e && e.message ? e.message : 'Sign-in failed'); connectBtn.disabled = false; }
-    },
-  });
-  return el('div', { class: 'setting-row' },
-    el('div', { class: 'row-main' },
-      el('div', { class: 'name' }, t.name),
-      el('div', { class: 'sub' }, 'Not connected')),
-    el('div', { class: 'row-actions' }, connectBtn));
-}
-
-function trackerPasswordRow(t, refresh) {
-  // Kitsu has no OAuth popup — collect email/password in a proper Material dialog,
-  // so its row looks and behaves like the OAuth trackers (a single Connect button).
-  const connectBtn = btn('Connect', {
-    variant: 'ghost', class: 'btn-sm',
-    onClick: () => openPasswordLogin(t, refresh),
-  });
-  return el('div', { class: 'setting-row' },
-    el('div', { class: 'row-main' },
-      el('div', { class: 'name' }, t.name),
-      el('div', { class: 'sub' }, 'Sign in with your email and password')),
-    el('div', { class: 'row-actions' }, connectBtn));
-}
-
-function openPasswordLogin(t, refresh) {
-  const email = el('input', {
-    type: 'email', placeholder: 'you@example.com',
-    autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false',
-  });
-  const pass = el('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password' });
-  const errLine = el('div', {
-    style: { color: 'var(--danger, #ef5350)', fontSize: '12.5px', minHeight: '15px', margin: '-8px 0 12px' },
-  });
-  const loginBtn = btn('Log in', { variant: 'accent' });
-  loginBtn.style.width = '100%';
-
-  const body = el('div', {},
-    el('p', { class: 'exp-hint', style: { margin: '0 0 16px' } },
-      `Sign in with your ${t.name} email and password. Your password is sent once to fetch an `
-      + 'access token and is never stored — only the token is kept on this device.'),
-    el('div', { class: 'field' }, el('label', null, 'Email'), email),
-    el('div', { class: 'field' }, el('label', null, 'Password'), pass),
-    errLine,
-    loginBtn,
-  );
-  const close = modal({ title: `Sign in to ${t.name}`, body });
-
-  let busy = false;
-  async function submit() {
-    if (busy) return;
-    errLine.textContent = '';
-    if (!email.value.trim() || !pass.value) { errLine.textContent = 'Enter your email and password.'; return; }
-    busy = true;
-    loginBtn.disabled = email.disabled = pass.disabled = true;
-    loginBtn.replaceChildren(spinner(), el('span', null, 'Signing in…'));
-    try {
-      await tracking.connect(t.slug, { username: email.value.trim(), password: pass.value });
-      close();
-      toast(`${t.name} connected`);
-      refresh();
-    } catch (e) {
-      errLine.textContent = (e && e.message) || 'Login failed — check your email and password.';
-      busy = false;
-      loginBtn.disabled = email.disabled = pass.disabled = false;
-      loginBtn.replaceChildren(el('span', null, 'Log in'));
-    }
-  }
-  loginBtn.addEventListener('click', submit);
-  email.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); pass.focus(); } });
-  pass.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
-  setTimeout(() => { try { email.focus(); } catch { /* ignore */ } }, 60);
 }
 
 export default { meta, render };

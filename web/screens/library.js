@@ -12,6 +12,7 @@ import library from '../core/library.js';
 import { api } from '../core/api.js';
 import { sourceId } from '../core/source-identity.js';
 import { router, store } from '../core/store.js';
+import { platform } from '../core/platform.js';
 import { render as downloadsRender } from './downloads.js';
 
 export const meta = { title: 'Library', nav: true, icon: 'library', order: 10 };
@@ -295,6 +296,7 @@ export function render(view, params) {
   // Resolve missing favourite covers via the source search (matched by URL, then
   // by exact title) and persist them. Best-effort + capped so it never hammers.
   async function backfillCovers(entries) {
+    if (!platform.favouriteCoverBackfill) return false;
     let changed = false;
     const norm = (t) => (t || '').trim().toLowerCase();
     // Ensure the installed-source list is loaded, or resolveSid() can't map a
@@ -442,27 +444,27 @@ export function render(view, params) {
   }
 
   function createCategory() {
-    promptDialog('New collection', '').then((title) => {
+    promptDialog('New collection', '').then(async (title) => {
       const t = (title || '').trim();
       if (!t) return;
-      try { library.createCategory(t); toast('Collection created'); reloadCategories(); }
+      try { await platform.mutate(() => library.createCategory(t)); toast('Collection created'); reloadCategories(); }
       catch (e) { toast('Failed: ' + e.message); }
     });
   }
 
   function renameCategory(cat) {
-    promptDialog('Rename collection', cat.title).then((title) => {
+    promptDialog('Rename collection', cat.title).then(async (title) => {
       const t = (title || '').trim();
       if (!t || t === cat.title) return;
-      try { library.renameCategory(cat.id, t); toast('Renamed'); reloadCategories(); }
+      try { await platform.mutate(() => library.renameCategory(cat.id, t)); toast('Renamed'); reloadCategories(); }
       catch (e) { toast('Failed: ' + e.message); }
     });
   }
 
   function deleteCategory(cat) {
-    confirmDialog(`Delete the collection “${cat.title}”? Favourites in it are kept.`).then((ok) => {
+    confirmDialog(`Delete the collection “${cat.title}”? Favourites in it are kept.`).then(async (ok) => {
       if (!ok) return;
-      try { library.deleteCategory(cat.id); toast('Deleted'); reloadCategories(); }
+      try { await platform.mutate(() => library.deleteCategory(cat.id)); toast('Deleted'); reloadCategories(); }
       catch (e) { toast('Failed: ' + e.message); }
     });
   }

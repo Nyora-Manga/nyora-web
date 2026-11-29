@@ -14,23 +14,25 @@ import {
   el, card, spinner, emptyState, errorBox, langLabel, langCode, languageOptions, menuSelect, btn, chip,
 } from '../core/ui.js';
 import { router, store } from '../core/store.js';
+import { platform } from '../core/platform.js';
+import { readLocal, writeLocal, removeLocal } from '../core/device-storage.js';
 
 export const meta = { title: 'Search', nav: false, icon: 'search', order: 99 };
 
 const PER_SOURCE_LIMIT = 12;
 // How many sources are queried at once. Kept modest: each query can trigger a
 // server-side Cloudflare solve, and too many at once overloads the small VM.
-const BATCH_SIZE = 6;
+const BATCH_SIZE = platform.searchConcurrency;
 // A slow/hung source shouldn't hold a batch slot forever — free it after this.
 const PER_SOURCE_TIMEOUT = 25_000;
 
 // Persisted language filter (a source's lang code, or 'all').
 const LANG_KEY = 'nyora.search.lang';
 function getLangPref() {
-  try { return localStorage.getItem(LANG_KEY) || 'all'; } catch { return 'all'; }
+  return readLocal(LANG_KEY) || 'all';
 }
 function setLangPref(v) {
-  try { localStorage.setItem(LANG_KEY, v); } catch { /* private mode */ }
+  return writeLocal(LANG_KEY, v);
 }
 
 // ---- recent queries -----------------------------------------------------
@@ -40,20 +42,19 @@ const RECENT_KEY = 'nyora.search.recent';
 const RECENT_MAX = 10;
 function getRecent() {
   try {
-    const v = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    const v = JSON.parse(readLocal(RECENT_KEY) || '[]');
     return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim()).slice(0, RECENT_MAX) : [];
   } catch { return []; }
 }
+// Incognito keeps searches out of the history too, as do pasted walls of text.
 function pushRecent(q) {
   const query = String(q || '').trim();
-  if (!query) return;
-  try {
-    const next = [query, ...getRecent().filter((x) => x.toLowerCase() !== query.toLowerCase())].slice(0, RECENT_MAX);
-    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-  } catch { /* private mode */ }
+  if (!query || query.length > 200 || store.get().incognito) return;
+  const next = [query, ...getRecent().filter((x) => x.toLowerCase() !== query.toLowerCase())].slice(0, RECENT_MAX);
+  return writeLocal(RECENT_KEY, JSON.stringify(next));
 }
 function clearRecent() {
-  try { localStorage.removeItem(RECENT_KEY); } catch { /* private mode */ }
+  return removeLocal(RECENT_KEY);
 }
 
 // ---- relevance ----------------------------------------------------------
@@ -148,9 +149,9 @@ export function render(view, params) {
 
   // Language filter row — a Material dropdown, rebuilt once sources load.
   const langHost = el('span', { class: 'search-lang-host' });
-  const onLangChange = (v) => {
+  const onLangChange = async (v) => {
     lang = v;
-    setLangPref(lang);
+    await setLangPref(lang);
     if (query) runSearch(); else renderEmpty();
   };
   langHost.appendChild(menuSelect([{ value: 'all', label: 'All languages' }], 'all', onLangChange));
@@ -184,10 +185,10 @@ export function render(view, params) {
 
   // Populate the language dropdown from the loaded source set, keeping the
   // persisted selection if it's still available (else falling back to 'all').
-  function populateLangSelect() {
+  async function populateLangSelect() {
     const opts = languageOptions(allSources || []);
     const available = new Set(['all', ...opts.map((o) => o.code || '')]);
-    if (!available.has(lang)) { lang = 'all'; setLangPref('all'); }
+    if (!available.has(lang)) { lang = 'all'; await setLangPref('all'); }
     const items = [
       { value: 'all', label: `All languages (${(allSources || []).length})` },
       ...opts.map((o) => ({ value: o.code || '', label: `${o.label} (${o.count})` })),
@@ -337,7 +338,7 @@ export function render(view, params) {
   async function searchOne(src, token) {
     try {
       const res = await withTimeout(api.search(src.id, query, 1), PER_SOURCE_TIMEOUT);
-      if (token !== runState.token) return;
+      if (token !== runState.token || !results.isConnected) return;
       const list = ((res && res.entries) || []).slice(0, PER_SOURCE_LIMIT);
       if (list.length) {
         runState.hits++;
@@ -348,9 +349,9 @@ export function render(view, params) {
     } catch {
       // Failed / blocked / timed-out source — no error card per dead source when
       // searching hundreds of them; the count is surfaced once in the status.
-      if (token === runState.token) runState.failed++;
+      if (token === runState.token && results.isConnected) runState.failed++;
     } finally {
-      if (token === runState.token) { runState.done++; updateProgress(); }
+      if (token === runState.token && results.isConnected) { runState.done++; updateProgress(); }
     }
   }
 
@@ -366,7 +367,7 @@ export function render(view, params) {
           btn('Clear', {
             variant: 'ghost',
             class: 'btn-sm',
-            onClick: () => { clearRecent(); renderEmpty(); },
+            onClick: async () => { await clearRecent(); renderEmpty(); },
           }),
         ),
         el('div', { class: 'search-recent-chips' },
@@ -391,7 +392,7 @@ export function render(view, params) {
     let sources;
     try {
       await ensureSources();
-      if (token !== runState.token) return;
+      if (token !== runState.token || !results.isConnected) return;
       populateLangSelect();
       // Apply the language filter first. When 'all', keep the pinned-only
       // behaviour (pinned = the user's curated search set); a specific language
@@ -416,7 +417,7 @@ export function render(view, params) {
     }
 
     // Only remember queries we actually ran against real sources.
-    pushRecent(query);
+    await pushRecent(query);
 
     // Pinned first, then the rest — results still stream in as they resolve.
     sources = sources.slice().sort((a, b) => (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0));
@@ -427,14 +428,14 @@ export function render(view, params) {
     // source off the shared cursor until every source has been queried.
     let cursor = 0;
     const worker = async () => {
-      while (token === runState.token) {
+      while (token === runState.token && results.isConnected) {
         const i = cursor++;
         if (i >= sources.length) return;
         await searchOne(sources[i], token);
       }
     };
     await Promise.all(Array.from({ length: Math.min(BATCH_SIZE, sources.length) }, worker));
-    if (token === runState.token) updateProgress();
+    if (token === runState.token && results.isConnected) updateProgress();
   }
 
   // Restore the last search's streamed results instantly on back-navigation —
@@ -448,7 +449,8 @@ export function render(view, params) {
     runState.done = searchCache.done || searchCache.total;
     runState.failed = searchCache.failed || 0;
     runState.results = searchCache.results || 0;
-    runState.stopped = false;
+    // A search left before it finished is shown as stopped, not still running.
+    runState.stopped = runState.done < runState.total;
     for (const it of searchCache.items) appendResultSection(it.src, it.list);
     updateProgress();
     ensureSources().then(populateLangSelect).catch(() => { /* keep default dropdown */ });

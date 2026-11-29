@@ -30,3 +30,7 @@ export function createLocalReader({ title, chapterTitle = title, pages, back = '
 }
 
 export function getLocalReader(id) { return sessions.get(id) || null; }
+
+// A host with durable offline books reopens one by id after a reload:
+// (id, back) -> Promise. Browser sessions die with the page, so there is none.
+export const restoreLocalReader = null;

@@ -16,6 +16,7 @@
 import { runSharedInference } from '../ai-scheduler.js';
 import { api } from '../api.js';
 import { store } from '../store.js';
+import { platform } from '../platform.js';
 import { translateBatch, refineBatch } from './mt.js';
 
 const WORKER_PATH = typeof __NYORA_TRANSLATOR_WORKER_URL__ !== 'undefined'
@@ -368,7 +369,7 @@ function runPage(bitmap, lang, onProgress) {
     pending.set(id, { resolve, reject, onProgress });
     try {
       if (!worker) throw new DOMException('Translation stopped', 'AbortError');
-      worker.postMessage({ type: 'page', id, bitmap, lang }, [bitmap]);
+      worker.postMessage({ type: 'page', id, bitmap, lang, bubbleLayout: platform.translationBubbleLayout }, [bitmap]);
     } catch (error) {
       pending.delete(id);
       bitmap.close();

@@ -4,6 +4,7 @@
 import { api } from './api.js';
 import { store, resolveAccent, detectBrowserAccent } from './store.js';
 import library from './library.js';
+import { platform } from './platform.js';
 // Material You prebuilt card surface (Material Web's <md-elevated-card>). Loaded
 // from a self-contained pre-bundled vendor ESM so it resolves in both unbundled
 // dev (served from web/) and the production bundle. Theming: --md-elevated-card-*
@@ -149,6 +150,7 @@ export function proxyImage(url, headers) {
 // it survives the proxy being cold/slow/unavailable. `onFail` runs only after
 // BOTH attempts fail.
 export function applyImage(img, url, headers, onFail) {
+  if (platform.applyImage) return platform.applyImage(img, url, headers, onFail);
   const u = (url || '').trim();
   if (!u) { if (onFail) onFail(); return; }
   if (u.startsWith('data:') || u.startsWith('blob:') || u.startsWith('/')) { img.src = u; return; }
@@ -864,9 +866,9 @@ export function card(manga, onClick) {
       {
         icon: 'heart',
         label: fav ? 'Remove from favourites' : 'Add to favourites',
-        onClick: () => {
+        onClick: async () => {
           try {
-            library.toggleFavourite(manga);
+            await platform.mutate(() => library.toggleFavourite(manga));
             toast(fav ? 'Removed from favourites' : 'Added to favourites');
           } catch { toast('Could not update favourites'); }
         },
@@ -937,8 +939,10 @@ export function modal({ title, body, actions } = {}) {
     btn(a.label, {
       primary: a.primary,
       variant: a.variant,
-      onClick: () => {
-        const keep = a.onClick && a.onClick() === false;
+      onClick: async () => {
+        let keep;
+        try { keep = a.onClick && (await a.onClick()) === false; }
+        catch (error) { toast(error.message || 'Could not complete this action'); return; }
         if (!keep) close();
       },
     }),

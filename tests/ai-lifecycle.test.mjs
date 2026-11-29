@@ -22,7 +22,7 @@ async function engine(kind) {
   }
   const context = vm.createContext({
     Worker, AbortController, DOMException, Error, Blob, URL, setTimeout, clearTimeout,
-    runSharedInference: (_kind, _release, task) => task(), AbortSignal, navigator: {}, api: { imageUrl: url=>url }, store:{get:()=>({})},
+    runSharedInference: (_kind, _release, task) => task(), AbortSignal, navigator: {}, platform: { translationBubbleLayout: false }, api: { imageUrl: url=>url }, store:{get:()=>({})},
     translateBatch:async()=>[], refineBatch:async()=>[],
     colorizeModelCached:async()=>true, loadColorizeModel:async()=>{},
     fetch: async (url, {signal}={}) => {
@@ -93,7 +93,8 @@ test('OCR releases inputs, outputs and shared hidden tensors after repeated Japa
     constructor(w,h){this.width=w;this.height=h;}
     getContext(){return {fillRect(){},drawImage(){},getImageData:()=>({data:new Uint8ClampedArray(this.width*this.height*4)})};}
   }
-  const source=await readFile(new URL('../web/core/translate/tl-worker.js',import.meta.url),'utf8');
+  // The worker is a module; the bubble-layout import is not needed for OCR.
+  const source=(await readFile(new URL('../web/core/translate/tl-worker.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
   const context=vm.createContext({self:{},OffscreenCanvas:Canvas,navigator:{maxTouchPoints:1}});
   vm.runInContext(source+'\nglobalThis.configure = runtime => {ort=runtime;}; globalThis.ocr=mangaOcrBatch; globalThis.owned=runOwned;',context);
   context.configure({Tensor});
@@ -111,10 +112,10 @@ test('OCR releases inputs, outputs and shared hidden tensors after repeated Japa
 });
 
 test('service-worker updates notify without reloading the active page', async()=>{
-  const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8');
-  const fn=source.slice(source.indexOf('function registerSW()'),source.indexOf('\nfunction wireTopbar()'));
+  const source=await readFile(new URL('../web/core/pwa.js',import.meta.url),'utf8');
+  const fn=source.slice(source.indexOf('export function registerServiceWorker()'),source.indexOf('\n// ── PWA install prompt')).replace('export ','');
   const handlers={}, notices=[];let reloads=0;
-  vm.runInNewContext(fn+'\nregisterSW();',{
+  vm.runInNewContext(fn+'\nregisterServiceWorker();',{
     navigator:{serviceWorker:{controller:{},addEventListener:(name,fn)=>handlers[name]=fn}},
     window:{addEventListener(){}},location:{reload:()=>reloads++},toast:msg=>notices.push(msg),
   });

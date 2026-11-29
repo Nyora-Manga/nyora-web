@@ -46,6 +46,7 @@ import {
   promptDialog, chip,
 } from '../core/ui.js';
 import { store, router } from '../core/store.js';
+import { platform } from '../core/platform.js';
 import library from '../core/library.js';
 import tracking from '../core/tracking.js';
 import { translatePage, onTranslatorStatus, clearTranslator } from '../core/translate/engine.js';
@@ -55,7 +56,7 @@ import { colorizePage, onColorizeStatus, clearColorizeCache, colorizeModelReady,
 import { pageMetrics, pagePriority } from './reader/viewport-priority.js';
 import { createAutoScroll } from './reader/auto-scroll.js';
 import { createPresentation, keepScreenAwake } from './reader/presentation.js';
-import { getLocalReader } from '../core/local-reader.js';
+import { getLocalReader, restoreLocalReader } from '../core/local-reader.js';
 
 export const meta = { title: 'Reader', nav: false, icon: 'library', order: 99 };
 
@@ -127,6 +128,17 @@ export function render(view, params) {
   }
 
   const local = getLocalReader(params && params.local);
+  // A host with durable offline books reopens one after a reload; a browser session cannot.
+  if (params?.local && !local && restoreLocalReader) {
+    const current = () => view.isConnected && router.current().name === 'reader' && router.current().params.local === params.local;
+    view.replaceChildren(spinner());
+    restoreLocalReader(params.local, params.back)
+      .then(() => { if (current()) render(view, params); })
+      .catch((error) => {
+        if (current()) view.replaceChildren(errorBox(error.message), btn('Back to offline books', { onClick: () => router.navigate(params.back === 'downloads' ? 'downloads' : 'local') }));
+      });
+    return;
+  }
   if (params?.local && !local) {
     document.body.classList.remove('reader-active', 'reader-immersive');
     const back = params.back === 'downloads' ? 'downloads' : 'local';
@@ -192,7 +204,8 @@ export function render(view, params) {
     sessionStorage.removeItem('nyora.reader.ai-active');
   } catch { /* session storage may be unavailable */ }
   if (aiInterrupted) {
-    store.set({ reader: { translate: false, colorize: false } });
+    // render is synchronous; a failed write is reported by the host (or is a browser no-op).
+    (async () => { await platform.mutate(() => store.set({ reader: { translate: false, colorize: false } })); })().catch(() => {});
     toast('AI paused after the page reloaded. You can turn it on again in reader settings.');
   }
   const limitedAiMemory = navigator.maxTouchPoints > 0 || (Number(navigator.deviceMemory) || 4) <= 4;
@@ -216,13 +229,13 @@ export function render(view, params) {
   markAiActive();
   let colorReady = false; // model present in the cache
   if (experimental) {
-    colorizeModelReady().then((ready) => {
+    colorizeModelReady().then(async (ready) => {
       if (st.destroyed) return;
       colorReady = ready;
       if (!ready) {
         // Model isn't there (cache cleared, or the pref predates the download
         // gate) — drop the stale pref so it stops re-arming on every open.
-        if (gp.colorize === true) store.set({ reader: { colorize: false } });
+        if (gp.colorize === true) await platform.mutate(() => store.set({ reader: { colorize: false } }));
         return;
       }
       if (gp.colorize === true && !aiInterrupted) {
@@ -316,7 +329,7 @@ export function render(view, params) {
   const presentation = createPresentation({
     view,
     toast,
-    onImmersiveChange: (on) => store.set({ reader: { immersive: on } }),
+    onImmersiveChange: async (on) => await platform.mutate(() => store.set({ reader: { immersive: on } })),
   });
   const toggleImmersive = presentation.toggleImmersive;
   const toggleFullscreen = presentation.toggleFullscreen;
@@ -577,14 +590,14 @@ export function render(view, params) {
   // ── history + bookmarks + grade persistence ──────────────────────────────
   let historyTimer = null;
   function recordHistory(page) {
-    if (local) { local.state.page = page; return; }
+    if (local) { local.state.page = page; local.saveProgress?.(page).catch((error) => toast(error.message)); return; }
     if (!st.manga || st.manga.__placeholder) return;
     const chapter = st.chapters[st.index];
     if (historyTimer) clearTimeout(historyTimer);
-    historyTimer = setTimeout(() => {
+    historyTimer = setTimeout(async () => {
       historyTimer = null;
       try {
-        library.recordHistory({
+        await platform.mutate(() => library.recordHistory({
           manga: st.manga,
           sourceId: st.sid,
           sourceNsfw: api.isSourceNsfw(st.sid),
@@ -594,10 +607,10 @@ export function render(view, params) {
           chapterNumber: chapter && chapter.number != null ? chapter.number : null,
           page,
           total: st.pages.length,
-        });
+        }));
         // Best-effort scrobble to any connected trackers (deduped per chapter).
         if (chapter && chapter.number != null) {
-          tracking.scrobbleAll({ mangaId: st.manga.id, title: st.manga.title, chapter: chapter.number });
+          await platform.mutate(() => tracking.scrobbleAll({ mangaId: st.manga.id, title: st.manga.title, chapter: chapter.number }));
         }
       } catch { /* best-effort */ }
     }, 350);
@@ -615,17 +628,17 @@ export function render(view, params) {
     syncBookmarkButtons();
   }
 
-  function toggleBookmark() {
+  async function toggleBookmark() {
     if (local) return;
     if (!st.manga || st.manga.__placeholder) return;
     const chapter = st.chapters[st.index];
     try {
       if (st.bookmarked) {
-        library.removeBookmark({ mangaId: st.manga.id, chapterId: st.chapterUrl, page: st.currentPage });
+        await platform.mutate(() => library.removeBookmark({ mangaId: st.manga.id, chapterId: st.chapterUrl, page: st.currentPage }));
         st.bookmarked = false;
         toast('Bookmark removed');
       } else {
-        library.addBookmark({
+        await platform.mutate(() => library.addBookmark({
           manga: st.manga,
           sourceId: st.sid,
           chapterUrl: st.chapterUrl,
@@ -633,7 +646,7 @@ export function render(view, params) {
           chapterTitle: chapter ? fmt.chapterTitle(chapter, st.index) : '',
           page: st.currentPage,
           note: '',
-        });
+        }));
         st.bookmarked = true;
         toast(`Page ${st.currentPage + 1} bookmarked`);
       }
@@ -641,27 +654,30 @@ export function render(view, params) {
     syncBookmarkButtons();
   }
 
-  function savePrefs() {
+  // Rejects when the preferences could not be saved, so a Done action never claims a save that
+  // did not happen.
+  async function savePrefs() {
     if (!st.manga || st.manga.__placeholder) return;
-    try {
-      const prefs = {
-        mangaId: st.manga.id,
-        readerMode: mode,
-        readerFit: fit,
-        prefetch,
-        webtoonWidth,
-        autoScrollLevel: autoLevel,
-        translateTo,
-        translateFrom,
-        brightness: st.grade.brightness,
-        contrast: st.grade.contrast,
-        saturation: st.grade.saturation,
-        invert: st.grade.invert,
-        palette: st.grade.palette,
-      };
-      if (local) local.state.prefs = prefs;
-      else library.saveMangaPrefs(prefs);
-    } catch { /* best-effort */ }
+    const prefs = {
+      mangaId: st.manga.id,
+      readerMode: mode,
+      readerFit: fit,
+      prefetch,
+      webtoonWidth,
+      autoScrollLevel: autoLevel,
+      translateTo,
+      translateFrom,
+      brightness: st.grade.brightness,
+      contrast: st.grade.contrast,
+      saturation: st.grade.saturation,
+      invert: st.grade.invert,
+      palette: st.grade.palette,
+    };
+    if (local) {
+      // A durable offline book saves its own preferences; a browser session keeps them in memory.
+      if (local.savePreferences) await platform.mutate(() => local.savePreferences(prefs));
+      local.state.prefs = prefs;
+    } else await platform.mutate(() => library.saveMangaPrefs(prefs));
   }
 
   // Chapter pages cache — prefetched chapters swap in instantly.
@@ -788,12 +804,12 @@ export function render(view, params) {
     $$('img.reader-page', view).forEach((img) => observeTranslate(img));
   }
 
-  function setTranslate(on) {
+  async function setTranslate(on) {
     translate = !!on;
     if (on) tlErrorToasted = false;
     markAiActive();
-    store.set({ reader: { translate } });
-    savePrefs();
+    await platform.mutate(() => store.set({ reader: { translate } }));
+    await savePrefs();
     if (translate) beginTranslateAll();
     else { resetTranslations(); clearTranslator(); }
     syncChrome(); // the overlay eye toggle appears/disappears with the feature
@@ -814,20 +830,20 @@ export function render(view, params) {
     toast(tlVisible ? 'Translation shown' : 'Original shown');
   }
 
-  function setTranslateTo(lang) {
+  async function setTranslateTo(lang) {
     if (lang === translateTo) return;
     translateTo = lang;
-    store.set({ reader: { translateTo } });
-    savePrefs();
+    await platform.mutate(() => store.set({ reader: { translateTo } }));
+    await savePrefs();
     if (translate) { resetTranslations(); beginTranslateAll(); }
   }
 
-  function setTranslateFrom(lang) {
+  async function setTranslateFrom(lang) {
     if (lang === translateFrom) return;
     translateFrom = lang;
     tlSrcPromise = null;
-    store.set({ reader: { translateFrom } });
-    savePrefs();
+    await platform.mutate(() => store.set({ reader: { translateFrom } }));
+    await savePrefs();
     if (translate) { resetTranslations(); clearTranslator(); beginTranslateAll(); }
   }
 
@@ -977,13 +993,13 @@ export function render(view, params) {
       .sort((a, b) => b.priority - a.priority)
       .forEach(({ img, priority }) => applyColorize(img, priority));
   }
-  function setColorize(on) {
+  async function setColorize(on) {
     colorize = !!on;
     markAiActive();
     colorizeStarted = false;
-    store.set({ reader: { colorize } });
+    await platform.mutate(() => store.set({ reader: { colorize } }));
     if (colorize) toast('AI colorize on');
-    savePrefs();
+    await savePrefs();
     if (colorize) beginColorizeAll();
     else { resetColorize(); restoreColorize(); clearColorizeCache(); }
     $$('.reader-color-toggle', view).forEach((n) => n.classList.toggle('active', colorize));
@@ -1003,12 +1019,12 @@ export function render(view, params) {
     onFinished: () => toast('You’re all caught up — last chapter.'),
   });
 
-  function bumpSpeed(delta, silent) {
+  async function bumpSpeed(delta, silent) {
     const next = clampLevel(autoLevel + delta);
     if (next === autoLevel) return;
     autoLevel = next;
-    store.set({ reader: { autoScrollLevel: autoLevel } });
-    savePrefs();
+    await platform.mutate(() => store.set({ reader: { autoScrollLevel: autoLevel } }));
+    await savePrefs();
     syncAutoUi();
     if (!silent) toast(`Auto-scroll speed ${autoLevel}/10`);
   }
@@ -1060,32 +1076,32 @@ export function render(view, params) {
     }
   }
 
-  function toggleFit() {
+  async function toggleFit() {
     fit = fit === 'WIDTH' ? 'HEIGHT' : 'WIDTH';
-    store.set({ reader: { fit } });
-    savePrefs();
+    await platform.mutate(() => store.set({ reader: { fit } }));
+    await savePrefs();
     renderReader();
   }
 
-  function setMode(next) {
+  async function setMode(next) {
     if (next === mode) return;
     mode = next;
-    store.set({ reader: { mode } });
-    savePrefs();
+    await platform.mutate(() => store.set({ reader: { mode } }));
+    await savePrefs();
     renderReader();
   }
 
-  function setPrefetch(on) {
+  async function setPrefetch(on) {
     prefetch = !!on;
-    store.set({ reader: { prefetch } });
-    savePrefs();
+    await platform.mutate(() => store.set({ reader: { prefetch } }));
+    await savePrefs();
     if (prefetch) maybePrefetch();
   }
 
-  function setWebtoonWidth(w) {
+  async function setWebtoonWidth(w) {
     webtoonWidth = w;
-    store.set({ reader: { webtoonWidth: w } });
-    savePrefs();
+    await platform.mutate(() => store.set({ reader: { webtoonWidth: w } }));
+    await savePrefs();
     applyReaderWidth();
   }
 
@@ -1148,8 +1164,10 @@ export function render(view, params) {
   function bustPage(p) {
     const url = p && p.url;
     if (!url) return p;
-    const sep = url.includes('?') ? '&' : '?';
-    return Object.assign({}, p, { url: `${url}${sep}_r=${Date.now()}` });
+    // Replace an earlier retry's _r rather than stacking another one.
+    const retryUrl = new URL(url, location.origin);
+    retryUrl.searchParams.set('_r', String(Date.now()));
+    return Object.assign({}, p, { url: retryUrl.href });
   }
 
   function brokenPage(p, i) {
@@ -1576,8 +1594,7 @@ export function render(view, params) {
     }
   }
 
-  // Which slide is centred → currentPage. getBoundingClientRect is physical so
-  // this works identically for LTR and RTL.
+  // Which slide is centred → currentPage (slide i shows page i).
   function updatePagedCurrent(track) {
     const r = track.getBoundingClientRect();
     const best = nearestSlide(r, [...track.children].map(slide=>slide.getBoundingClientRect()), mode==='VERTICAL');
@@ -1867,11 +1884,11 @@ export function render(view, params) {
       title: 'Reader Settings',
       body,
       actions: [{
-        label: 'Reset colour', variant: 'ghost', onClick: () => {
+        label: 'Reset colour', variant: 'ghost', onClick: async () => {
           const d = defaultGrade();
           Object.assign(live, d);
           st.grade = { ...d };
-          savePrefs();
+          await savePrefs();
           const f = filterStr();
           $$('.reader-page', view).forEach((img) => { img.style.filter = f; });
           const sliders = colorSection.__sliders || {};
@@ -1884,7 +1901,7 @@ export function render(view, params) {
           renderChips();
           return false;
         }
-      }, { label: 'Done', primary: true, onClick: () => { st.grade = { ...live }; savePrefs(); } }],
+      }, { label: 'Done', primary: true, onClick: async () => { st.grade = { ...live }; await savePrefs(); } }],
     });
   }
 

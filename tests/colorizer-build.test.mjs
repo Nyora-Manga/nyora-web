@@ -23,6 +23,7 @@ test('AI worker updates version their requests and update the app and service wo
       'web/boot/theme.js': '/* theme */',
       'web/app.js': "import {colorizePage} from './core/colorize/engine.js'; globalThis.colorizePage=colorizePage; import {translatePage} from './core/translate/engine.js'; globalThis.translatePage=translatePage;",
       'web/core/store.js': 'export const store={get:()=>({})};',
+      'web/core/platform.js': 'export const platform={translationBubbleLayout:false};',
       'web/core/translate/mt.js': 'export const translateBatch=async()=>[],refineBatch=async()=>[];',
       'web/core/api.js': 'export const api={imageUrl:u=>u};',
       'web/core/colorize/model.js': 'export const colorizeModelCached=async()=>true,loadColorizeModel=async()=>{};',

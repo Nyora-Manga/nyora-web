@@ -19,6 +19,7 @@ import {
   iconBtn, btn, chip, confirmDialog, promptDialog, fmt,
 } from '../core/ui.js';
 import { router } from '../core/store.js';
+import { platform } from '../core/platform.js';
 
 export const meta = {
   title: 'Bookmarks',
@@ -191,7 +192,7 @@ function openBookmark(row) {
     || (manga.source && (manga.source.name || manga.source.id))
     || '';
   const url = manga.url || '';
-  const chapterUrl = row.chapterUrl || row.chapterId || '';
+  const chapterUrl = platform.exactBookmarks ? row.chapterUrl || '' : row.chapterUrl || row.chapterId || '';
   const page = Number(row.page) || 0;
 
   if (sid && url && chapterUrl) {
@@ -206,6 +207,10 @@ function openBookmark(row) {
   }
   if (!title) {
     toast('This bookmark has no title to resume from.');
+    return;
+  }
+  if (platform.exactBookmarks) {
+    toast('This bookmark has no native navigation metadata. Open its exact source entry before resuming.');
     return;
   }
   toast(`Searching for "${title}" — saved at page ${page + 1}`);

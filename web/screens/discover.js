@@ -27,8 +27,10 @@ import {
   sectionHeader, chip, btn, applyImage,
 } from '../core/ui.js';
 import { router } from '../core/store.js';
+import { platform } from '../core/platform.js';
+import { readLocal, writeLocal } from '../core/device-storage.js';
 import {
-  fetchFromAniList, feedNonEmpty, mediaUsable, EMPTY_FEED,
+  fetchFromAniList, feedNonEmpty, mediaUsable,
 } from '../core/discover-feed.js';
 
 export const meta = {
@@ -54,7 +56,7 @@ export function render(view, _params) {
   view.append(root);
 
   const body = el('div', { class: 'discover-body' });
-  root.append(sectionHeader('Discover', el('a', { class: 'btn btn-ghost', href: '/manga/' }, 'Browse manga catalogue')), body);
+  root.append(sectionHeader('Discover', ...(platform.mangaCatalogue ? [el('a', { class: 'btn btn-ghost', href: '/manga/' }, 'Browse manga catalogue')] : [])), body);
 
   load(body);
 }
@@ -181,7 +183,7 @@ let feedCache = null; // { at:number, feed }
 function readFeedCache() {
   if (feedCache) return feedCache;
   try {
-    const raw = localStorage.getItem(FEED_CACHE_KEY);
+    const raw = readLocal(FEED_CACHE_KEY);
     const obj = raw ? JSON.parse(raw) : null;
     if (obj && typeof obj.at === 'number' && feedNonEmpty(obj.feed)) { feedCache = obj; return obj; }
   } catch { /* private mode / bad JSON — ignore */ }
@@ -189,7 +191,7 @@ function readFeedCache() {
 }
 function writeFeedCache(feed, at) {
   feedCache = { at, feed };
-  try { localStorage.setItem(FEED_CACHE_KEY, JSON.stringify(feedCache)); } catch { /* ignore quota */ }
+  writeLocal(FEED_CACHE_KEY, JSON.stringify(feedCache));
 }
 
 // Cached feed good enough to paint immediately, or null. Kept separate from the
@@ -345,7 +347,8 @@ function heroCard(item) {
   const score = typeof item.averageScore === 'number' ? item.averageScore : null;
 
   const bg = el('div', { class: 'discover-hero-bg' });
-  if (banner) bg.style.backgroundImage = `url("${banner}")`;
+  if (banner && platform.publicImageCors) bg.appendChild(el('img', { src: banner, alt: '', crossOrigin: 'anonymous', referrerPolicy: 'no-referrer', style: { width: '100%', height: '100%', objectFit: 'cover' } }));
+  else if (banner) bg.style.backgroundImage = `url("${banner}")`;
 
   const coverWrap = el('div', { class: 'discover-hero-cover' });
   if (cover) {

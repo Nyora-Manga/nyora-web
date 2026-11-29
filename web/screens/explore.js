@@ -23,6 +23,8 @@ import {
   languageOptions, menuSelect,
 } from '../core/ui.js';
 import { store, router } from '../core/store.js';
+import { platform } from '../core/platform.js';
+import { readLocal, writeLocal } from '../core/device-storage.js';
 
 export const meta = { title: 'Sources', nav: true, icon: 'compass', order: 0 };
 
@@ -30,10 +32,15 @@ const LAST_SOURCE_KEY = 'nyora.explore.lastSource';
 const MOBILE_MQ = '(max-width: 760px)';
 
 function lsGet(key, fallback) {
-  try { const v = localStorage.getItem(key); return v === null ? fallback : v; } catch { return fallback; }
+  const v = readLocal(key); return v === null ? fallback : v;
 }
 function lsSet(key, value) {
-  try { localStorage.setItem(key, String(value)); } catch { /* ignore */ }
+  return writeLocal(key, String(value));
+}
+
+// The host's Verify source control, where it has one.
+function verifyButton(source) {
+  return platform.sourceVerification ? platform.sourceVerification(source) : null;
 }
 function isMobile() {
   try { return window.matchMedia(MOBILE_MQ).matches; } catch { return false; }
@@ -72,6 +79,7 @@ export function render(view, params) {
 
   // The browsed source lives in the URL (?source=<id>), so browser-back AND a
   // reload both return to it (not the landing). Enter browse when it's present.
+  let sourceLoadToken = 0;
   const wantSourceId = params && params.source ? String(params.source) : null;
   if (wantSourceId) {
     state.screen = 'browse';
@@ -267,7 +275,7 @@ export function render(view, params) {
         el('div', { class: 'name' }, src.name || 'Source'),
         el('div', { class: 'sub' }, `${langLabel(src)}`),
       ),
-      el('div', { class: 'row-actions' }, pinBtn),
+      el('div', { class: 'row-actions' }, verifyButton(src), pinBtn),
     );
   }
 
@@ -467,6 +475,7 @@ export function render(view, params) {
         el('div', { class: 'row-actions' },
           chip((e.lang || '').toUpperCase() || '??'),
           installBtn,
+          verifyButton(e),
         ),
       );
     }
@@ -485,6 +494,8 @@ export function render(view, params) {
   }
 
   function selectSource(src) {
+    sourceLoadToken++;
+    state.missingSource = null;
     store.source = src;
     lsSet(LAST_SOURCE_KEY, src.id);
     // Put the source in the URL; the re-render enters browse, and browser-back
@@ -503,6 +514,8 @@ export function render(view, params) {
   }
 
   function backToLanding() {
+    sourceLoadToken++;
+    state.missingSource = null;
     exploreCache = null; // explicit exit → next visit shows the landing, not browse
     router.navigate('explore'); // clears ?source from the URL → landing
   }
@@ -574,12 +587,37 @@ export function render(view, params) {
             filters:state.browseFilters,query:state.mode==='SEARCH'?state.query:'',onApply:applySourceFilters}); }
         }),
         iconBtn('refresh', () => loadBrowse(1, true), 'Refresh'),
+        src ? verifyButton(src) : null,
       ),
     );
   }
 
   function renderBrowseBody(body) {
     body.replaceChildren();
+    if (state.missingSource) {
+      const source = state.missingSource.source;
+      const actions = [];
+      if (state.missingSource.error) {
+        body.appendChild(errorBox('Could not load this source. Please try again.'));
+        actions.push(btn('Retry loading sources', { onClick: () => loadSources() }));
+      } else {
+        body.appendChild(emptyState(source ? (source.name || 'This source') + ' is not installed.' : 'This source is no longer available in the catalogue.', 'compass'));
+        if (source) {
+          const install = btn('Install source', { variant: 'accent', onClick: async () => {
+            install.disabled = true;
+            try {
+              await api.installSource(source.id);
+              if (root.isConnected && router.current().name === 'explore' && (router.current().params?.source || null) === wantSourceId) await loadSources({ keepBrowse: true });
+            } catch (error) { toast(error.message); install.disabled = false; }
+          } });
+          actions.push(install);
+        }
+      }
+      body.appendChild(el('div', { class: 'row', style: 'justify-content:center' }, ...actions,
+        btn('Open catalog', { variant: 'ghost', onClick: openExtensions }),
+        btn('Back to Explore', { variant: 'ghost', onClick: backToLanding })));
+      return;
+    }
 
     // Search mode with no query yet -> a gentle prompt, not a void.
     if (state.mode === 'SEARCH' && !state.query && !state.browseFilters.length && !state.browseLoading && !state.entries.length && !state.browseError) {
@@ -632,30 +670,54 @@ export function render(view, params) {
   // ---- data ---------------------------------------------------------------
 
   async function loadSources(opts = {}) {
+    const token = ++sourceLoadToken;
+    const current = () => {
+      const route = router.current();
+      return root.isConnected && token === sourceLoadToken && route.name === 'explore' && (route.params?.source || null) === wantSourceId;
+    };
     if (!opts.keepBrowse) { state.sourcesLoading = true; state.sourcesError = null; }
     try {
       const res = await api.listSources();
+      if (!current()) return;
       state.sources = (res && res.sources) || [];
       state.sourcesLoading = false;
       state.sourcesError = null;
       renderSourceLists();
-      // Resolve a URL-requested source now that the list is in, then browse it.
+      // Resolve a URL-requested source now that the list is in, then browse it. A source that
+      // is not installed (or no longer exists) gets an install / unavailable state instead.
       let resolvedNow = false;
-      if (state.screen === 'browse' && wantSourceId && !store.source) {
-        const src = state.sources.find((s) => s.id === wantSourceId);
-        if (src) { store.source = src; resolvedNow = true; }
+      if (state.screen === 'browse' && wantSourceId) {
+        const src = state.sources.find(source => source.id === wantSourceId);
+        if (!src) {
+          store.source = null;
+          const catalog = await api.catalog();
+          if (!current()) return;
+          state.missingSource = { source: catalog.entries.find(source => source.id === wantSourceId) };
+          state.browseToken++;
+          state.browseLoading = false;
+          state.browseError = null;
+          state.entries = [];
+          renderBrowseView();
+          return;
+        }
+        resolvedNow = !store.source;
+        store.source = src;
+        state.missingSource = null;
       }
       if (state.screen === 'browse' && store.source) {
         if (!state.entries.length && !state.browseError) loadBrowse(1); // fetch (reload / deep link)
         else if (resolvedNow) renderBrowseView();                       // header now knows the source
-      } else if (state.screen === 'landing') {
-        renderLanding();
-      }
-    } catch (e) {
+      } else if (state.screen === 'landing') renderLanding();
+    } catch (error) {
+      if (!current()) return;
       state.sourcesLoading = false;
-      state.sourcesError = e.message;
+      state.sourcesError = error.message;
       renderSourceLists();
-      if (state.screen === 'landing') renderLanding();
+      if (state.screen === 'browse' && !store.source) {
+        state.missingSource = { error: error.message };
+        state.browseLoading = false;
+        renderBrowseView();
+      } else if (state.screen === 'landing') renderLanding();
     }
   }
 
@@ -705,8 +767,10 @@ export function render(view, params) {
   // clean, jargon-free message — never leak source URLs, status codes, or ids.
   function friendlyBrowseError(msg) {
     const m = String(msg || '');
-    if (/\b40[13]\b|cloudflare|just a moment|challenge|forbidden/i.test(m)) {
-      return "This source is blocked and can't be reached right now. Try another source.";
+    if (/\b40[13]\b|cloudflare|just a moment|challenge|forbidden|verification[_ ]required/i.test(m)) {
+      return platform.sourceVerification
+        ? 'Use Verify source to check access. Complete any check, then close the window. Nyora will check the source automatically.'
+        : "This source is blocked and can't be reached right now. Try another source.";
     }
     if (/timeout|timed out|unavailable|reset|econn|network/i.test(m)) {
       return 'This source is currently unavailable. Please try again later.';
@@ -731,9 +795,22 @@ export function render(view, params) {
     }
   };
   window.addEventListener('nyora:sources-synced', _onSourcesSynced);
+  if (_onSourceContentRecovered) window.removeEventListener('nyora:source-content-recovered', _onSourceContentRecovered);
+  _onSourceContentRecovered = (event) => {
+    if (!root.isConnected || router.current().name !== 'explore' || state.screen !== 'browse' || store.source?.id !== event.detail?.sourceId) return;
+    // The current source UI owns recovery, including stale notifications: a
+    // router rebuild would discard SEARCH/LATEST state or reuse a partial cache.
+    event.preventDefault();
+    if (!state.browseError || state.browseLoading) return;
+    const operation = state.mode === 'SEARCH' ? 'content.search' : state.mode === 'LATEST' ? 'content.latest' : 'content.popular';
+    const matching = (event.detail.requests || []).some(request => request.operation === operation && request.params?.id === store.source.id && request.params.page === state.browseRequestPage && (state.mode !== 'SEARCH' || request.params.q === state.query.trim() && (request.params.f || '[]') === JSON.stringify(state.browseFilters)));
+    if (matching) loadBrowse(state.browseRequestPage, true);
+  };
+  window.addEventListener('nyora:source-content-recovered', _onSourceContentRecovered);
 }
 
 let _onSourcesSynced = null;
+let _onSourceContentRecovered = null;
 // Persists the last browse session across re-renders so back-navigation restores it.
 let exploreCache = null;
 

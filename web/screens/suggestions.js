@@ -22,6 +22,7 @@ import {
   sectionHeader, chip, icon, btn,
 } from '../core/ui.js';
 import { router } from '../core/store.js';
+import { platform } from '../core/platform.js';
 
 export const meta = {
   // Not a nav destination anymore — Discover (discover.js, AniList + MangaBaka fallback)
@@ -151,6 +152,7 @@ function trendingCard(item) {
     const img = el('img', {
       loading: 'lazy',
       decoding: 'async',
+      ...(platform.publicImageCors ? { crossOrigin: 'anonymous', referrerPolicy: 'no-referrer' } : {}),
       alt: title,
       src,
     });

@@ -19,6 +19,7 @@ import {
 } from '../core/ui.js';
 import { router } from '../core/store.js';
 import library from '../core/library.js';
+import { platform } from '../core/platform.js';
 
 export const meta = {
   title: 'Updates',
@@ -149,7 +150,7 @@ function rowItem(row, body, markAllBtn) {
 // Open the manga: route to its details (newest chapter is one tap away) and mark
 // this update seen so the badge clears. Updates rows carry no chapterUrl, so we
 // cannot jump straight into the reader.
-function openManga(row) {
+async function openManga(row) {
   const manga = row.manga || {};
   const sid = row.sourceId || (manga.source && (manga.source.name || manga.source.id)) || '';
   const url = manga.url || row.mangaId;
@@ -157,14 +158,14 @@ function openManga(row) {
     toast('This update is missing its source — try Refresh.');
     return;
   }
-  // Fire-and-forget: clearing the badge shouldn't block navigation.
-  try { library.markUpdatesSeen({ mangaId: row.mangaId }); } catch (_) { /* ignore */ }
+  // Best effort: a failed badge clear still navigates.
+  try { await platform.mutate(() => library.markUpdatesSeen({ mangaId: row.mangaId })); } catch (_) { /* ignore */ }
   router.navigate('details', { sid, url });
 }
 
-function markSeen(row, body, markAllBtn) {
+async function markSeen(row, body, markAllBtn) {
   try {
-    library.markUpdatesSeen({ mangaId: row.mangaId });
+    await platform.mutate(() => library.markUpdatesSeen({ mangaId: row.mangaId }));
     toast('Marked seen');
     load(body, markAllBtn);
   } catch (err) {
@@ -172,10 +173,10 @@ function markSeen(row, body, markAllBtn) {
   }
 }
 
-function markAll(body, markAllBtn) {
+async function markAll(body, markAllBtn) {
   try {
     // Blank/missing mangaId marks ALL updates seen.
-    library.markUpdatesSeen({});
+    await platform.mutate(() => library.markUpdatesSeen({}));
     toast('All updates marked seen');
     load(body, markAllBtn);
   } catch (err) {
