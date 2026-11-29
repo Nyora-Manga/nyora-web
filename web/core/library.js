@@ -197,6 +197,10 @@ function clampPercent(p) {
   return Math.min(1, Math.max(0, n));
 }
 
+const READ_KEY = 'nyora.read.marks.v1';
+function loadReadMarks() { try { return JSON.parse(localStorage.getItem(READ_KEY)) || {}; } catch { return {}; } }
+function saveReadMarks(m) { try { localStorage.setItem(READ_KEY, JSON.stringify(m)); } catch { /* private mode */ } }
+
 // ---- the library object ------------------------------------------------
 
 export const library = {
@@ -630,6 +634,22 @@ export const library = {
     if (!id) return;
     delete _data.prefs[id];
     save();
+  },
+
+  // ====================================================================
+  // Per-manga read marks: chapters the reader marked read or unread by hand,
+  // over the read state derived from history. Kept under their own key.
+  // ====================================================================
+
+  readMarks(mangaId) {
+    const e = loadReadMarks()[mangaId] || {};
+    return { read: [...(e.read || [])], unread: [...(e.unread || [])] };
+  },
+
+  saveReadMarks({ mangaId, read, unread }) {
+    const all = loadReadMarks();
+    all[mangaId] = { read: [...read], unread: [...unread] };
+    saveReadMarks(all);
   },
 
   // ====================================================================

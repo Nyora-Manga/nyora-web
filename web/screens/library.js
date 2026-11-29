@@ -319,6 +319,7 @@ export function render(view, params) {
   // Resolve missing favourite covers via the source search (matched by URL, then
   // by exact title) and persist them. Best-effort + capped so it never hammers.
   async function backfillCovers(entries) {
+    if (!platform.favouriteCoverBackfill) return false;
     let changed = false;
     const norm = (t) => (t || '').trim().toLowerCase();
     // Ensure the installed-source list is loaded, or resolveSid() can't map a

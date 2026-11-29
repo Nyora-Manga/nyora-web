@@ -7,7 +7,6 @@
 import { store, router } from './core/store.js';
 import { el, icon, $, toast, btn, errorBox } from './core/ui.js';
 import library from './core/library.js';
-import { api } from './core/api.js';
 import { revealView } from './core/motion.js';
 import { platform } from './core/platform.js';
 
@@ -28,9 +27,9 @@ import { meta as searchMeta, render as searchRender } from './screens/search.js'
 import { meta as browserMeta, render as browserRender } from './screens/browser.js';
 import { shouldShowWelcome, showWelcome } from './screens/welcome.js';
 import { shouldShowChangelog, showChangelog, markChangelogSeen } from './core/changelog.js';
-import { runMigrations } from './core/migrations.js';
+import { scheduleMigrations } from './core/migrations.js';
 import { initAutoSync } from './core/auto-sync.js';
-import { setupInstallPrompt, registerServiceWorker } from './core/pwa.js';
+import { setupInstallPrompt, registerServiceWorker, scheduleStoragePersistence } from './core/pwa.js';
 
 const DISCORD_URL = 'https://discord.gg/3ZBHA8RtbR';
 
@@ -470,42 +469,7 @@ if (shouldShowWelcome()) {
   if (shouldShowChangelog()) setTimeout(() => showChangelog(), 900);
 }
 
-// ── keep the user's data across days and weeks ──────────────────────────────
-// Everything this app owns — library, history, sync session, downloaded models,
-// offline chapters — is script-writable storage. Browsers evict that: Chrome
-// under pressure, and Safari's ITP wipes localStorage / IndexedDB / Cache API
-// after SEVEN DAYS without a visit. A persistence grant is the only thing that
-// exempts an origin from both, and until now it was only requested when a model
-// download started, so someone who never touched Experimental had nothing
-// protecting the library they had spent weeks building.
-//
-// Asked for only once there is something to lose. Firefox turns persist() into
-// a permission prompt, and a first-ever visitor with an empty library should
-// not be interrupted to protect nothing — a returning user with favourites,
-// history or a signed-in session should.
-function requestStoragePersistence() {
-  try {
-    if (!navigator.storage || !navigator.storage.persist) return;
-    Promise.resolve(navigator.storage.persisted ? navigator.storage.persisted() : false)
-      .then((already) => {
-        if (already || !hasDataWorthKeeping()) return;
-        return navigator.storage.persist();
-      })
-      .catch(() => { /* denied or unsupported — nothing else to try */ });
-  } catch { /* ignore */ }
-}
-
-function hasDataWorthKeeping() {
-  try {
-    if ((library.favourites().entries || []).length) return true;
-    if ((library.history().entries || []).length) return true;
-  } catch { /* library unreadable — fall through */ }
-  try { return !!localStorage.getItem('nyora.sync.session.v1'); } catch { return false; }
-}
-
-// After first paint: this is housekeeping, not something the UI waits on.
-if (typeof requestIdleCallback === 'function') requestIdleCallback(requestStoragePersistence, { timeout: 6000 });
-else setTimeout(requestStoragePersistence, 3000);
+scheduleStoragePersistence();
 
 // Fade out the boot splash once the shell + first screen have painted, so the
 // user never sees the empty black shell while modules were loading.
@@ -519,19 +483,11 @@ function hideSplash() {
 }
 requestAnimationFrame(() => requestAnimationFrame(hideSplash));
 
-// One-time local data repairs. Deliberately after first paint and idle-deferred
-// so they never delay the UI; they re-render the current screen only if they
-// actually changed something.
-async function startMigrations() {
-  try { await api.prepareSourceMigration(); } catch { /* retry on catalogue load or sync */ }
-  runMigrations().catch(() => { /* best-effort by design */ });
-}
+scheduleMigrations();
 window.addEventListener('nyora:migrated', () => {
   // Repaired rows are already on screen — refresh so they pick up the metadata.
   try { router.reload ? router.reload() : dispatch(); } catch { /* ignore */ }
 });
-if (typeof requestIdleCallback === 'function') requestIdleCallback(startMigrations, { timeout: 8000 });
-else setTimeout(startMigrations, 4000);
 
 // Continuous cloud sync (startup pull + debounced push + focus resync), so web
 // history/library stays in lockstep with the mac/Android apps instead of only

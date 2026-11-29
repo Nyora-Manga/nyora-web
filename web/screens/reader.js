@@ -56,7 +56,7 @@ import { pageMetrics, pagePriority } from './reader/viewport-priority.js';
 import { createAutoScroll } from './reader/auto-scroll.js';
 import { createPresentation, keepScreenAwake } from './reader/presentation.js';
 import { nearestSlide } from './reader/slides.js';
-import { getLocalReader } from '../core/local-reader.js';
+import { getLocalReader, restoreLocalReader } from '../core/local-reader.js';
 
 export const meta = { title: 'Reader', nav: false, icon: 'library', order: 99 };
 
@@ -131,6 +131,17 @@ export function render(view, params) {
   }
 
   const local = getLocalReader(params && params.local);
+  // A host with durable offline books reopens one after a reload; a browser session cannot.
+  if (params?.local && !local && restoreLocalReader) {
+    const current = () => view.isConnected && router.current().name === 'reader' && router.current().params.local === params.local;
+    view.replaceChildren(spinner());
+    restoreLocalReader(params.local, params.back)
+      .then(() => { if (current()) render(view, params); })
+      .catch((error) => {
+        if (current()) view.replaceChildren(errorBox(error.message), btn('Back to offline books', { onClick: () => router.navigate(params.back === 'downloads' ? 'downloads' : 'local') }));
+      });
+    return;
+  }
   if (params?.local && !local) {
     document.body.classList.remove('reader-active', 'reader-immersive');
     const back = params.back === 'downloads' ? 'downloads' : 'local';
@@ -556,7 +567,7 @@ export function render(view, params) {
   // ── history + bookmarks + grade persistence ──────────────────────────────
   let historyTimer = null;
   function recordHistory(page) {
-    if (local) { local.state.page = page; return; }
+    if (local) { local.state.page = page; local.saveProgress?.(page).catch((error) => toast(error.message)); return; }
     if (!st.manga || st.manga.__placeholder) return;
     const chapter = st.chapters[st.index];
     if (historyTimer) clearTimeout(historyTimer);
@@ -620,27 +631,30 @@ export function render(view, params) {
     syncBookmarkButtons();
   }
 
-  function savePrefs() {
+  // Rejects when the preferences could not be saved, so a Done action never claims a save that
+  // did not happen.
+  async function savePrefs() {
     if (!st.manga || st.manga.__placeholder) return;
-    try {
-      const prefs = {
-        mangaId: st.manga.id,
-        readerMode: mode,
-        readerFit: fit,
-        prefetch,
-        webtoonWidth,
-        autoScrollLevel: autoLevel,
-        translateTo,
-        translateFrom,
-        brightness: st.grade.brightness,
-        contrast: st.grade.contrast,
-        saturation: st.grade.saturation,
-        invert: st.grade.invert,
-        palette: st.grade.palette,
-      };
-      if (local) local.state.prefs = prefs;
-      else library.saveMangaPrefs(prefs);
-    } catch { /* best-effort */ }
+    const prefs = {
+      mangaId: st.manga.id,
+      readerMode: mode,
+      readerFit: fit,
+      prefetch,
+      webtoonWidth,
+      autoScrollLevel: autoLevel,
+      translateTo,
+      translateFrom,
+      brightness: st.grade.brightness,
+      contrast: st.grade.contrast,
+      saturation: st.grade.saturation,
+      invert: st.grade.invert,
+      palette: st.grade.palette,
+    };
+    if (local) {
+      // A durable offline book saves its own preferences; a browser session keeps them in memory.
+      if (local.savePreferences) await platform.mutate(() => local.savePreferences(prefs));
+      local.state.prefs = prefs;
+    } else library.saveMangaPrefs(prefs);
   }
 
   // Chapter pages cache — prefetched chapters swap in instantly.
@@ -1081,8 +1095,10 @@ export function render(view, params) {
   function bustPage(p) {
     const url = p && p.url;
     if (!url) return p;
-    const sep = url.includes('?') ? '&' : '?';
-    return Object.assign({}, p, { url: `${url}${sep}_r=${Date.now()}` });
+    // Replace an earlier retry's _r rather than stacking another one.
+    const retryUrl = new URL(url, location.origin);
+    retryUrl.searchParams.set('_r', String(Date.now()));
+    return Object.assign({}, p, { url: retryUrl.href });
   }
 
   function brokenPage(p, i) {

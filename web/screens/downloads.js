@@ -59,6 +59,7 @@ function buildStorageStrip() {
   const clearDone = btn('Clear finished', {
     variant: 'ghost', class: 'btn-sm', icon: 'trash',
     onClick: async () => {
+      if (!(await confirmDialog('Delete finished downloads and their offline files?'))) return;
       const res = await downloads.clearCompleted();
       toast(res.removed ? `Cleared ${res.removed}` : 'Nothing to clear');
     },
@@ -133,7 +134,7 @@ function paintQueue(view, host) {
         onClick: async () => {
           toast('Bundling…');
           const res = await downloads.saveBundle(savable.map((r) => r.id), 'nyora-downloads');
-          toast(res.ok ? `Saved ${res.count} chapters` : 'Nothing to save');
+          toast(res.status === 'cancelled' ? 'Export cancelled' : res.ok ? `Saved ${res.count} chapters` : 'Nothing to save');
         },
       }));
     }
@@ -143,6 +144,11 @@ function paintQueue(view, host) {
     frag.appendChild(list);
   }
 
+  // A host whose downloads load asynchronously reports warnings and a load failure.
+  if (typeof downloads.warnings === 'function') for (const warning of downloads.warnings()) frag.prepend(el('p', { role: 'status' }, warning.message));
+  if (typeof downloads.error === 'function' && downloads.error()) {
+    frag.prepend(errorBox(downloads.error()), btn('Retry loading downloads', { onClick: async () => { try { await downloads.hydrate(); } catch (error) { toast(error.message); } } }));
+  }
   replaceDownloadQueue(host, frag);
 }
 
@@ -284,14 +290,14 @@ function downloadRow(view, job) {
     actions.appendChild(iconBtn('eye', () => openOfflineReader(view, job), 'Read offline'));
     actions.appendChild(iconBtn('download', async () => {
       const res = await downloads.saveToDevice(job.id);
-      toast(res.ok ? 'Saved to device' : 'No file to save');
+      toast(res.status === 'cancelled' ? 'Export cancelled' : res.ok ? 'Saved to device' : 'No file to save');
     }, 'Save to device'));
   }
   if (status === 'FAILED' || status === 'CANCELLED' || (status === 'COMPLETED' && job.warning)) {
     actions.appendChild(iconBtn('refresh', () => { downloads.retry(job.id); toast('Retrying'); }, 'Retry'));
   }
   if (!ACTIVE.has(status)) {
-    actions.appendChild(iconBtn('trash', () => { downloads.remove(job.id); }, 'Remove'));
+    actions.appendChild(iconBtn('trash', async () => { if (await confirmDialog('Delete this download and its offline files?')) await downloads.remove(job.id); }, 'Remove'));
   }
 
   return el('div', { class: 'row-item', 'data-download-id': job.id }, main, actions);
@@ -303,12 +309,19 @@ async function openOfflineReader(view, job) {
   const loading = el('div', { class: 'center', style: { padding: '48px 0' } }, spinner());
   view.replaceChildren(loading);
 
-  let pages;
+  // A host that keeps offline books itself opens them (with a durable id and saved state);
+  // the browser unzips the stored archive.
+  let pages, book = null;
   try {
-    const blob = await downloads.getBlob(job.id);
-    if (!blob) throw new Error('Offline file not found');
-    const entries = await unzipImages(blob);
-    pages = entries.map((e) => new Blob([e.bytes]));
+    if (typeof downloads.open === 'function') {
+      book = await downloads.open(job.id);
+      pages = book.pages;
+    } else {
+      const blob = await downloads.getBlob(job.id);
+      if (!blob) throw new Error('Offline file not found');
+      const entries = await unzipImages(blob);
+      pages = entries.map((e) => new Blob([e.bytes]));
+    }
   } catch (err) {
     if (!loading.isConnected) return;
     view.replaceChildren(
@@ -326,7 +339,9 @@ async function openOfflineReader(view, job) {
   }
   router.navigate('reader', createLocalReader({
     title: job.mangaTitle || job.chapterTitle || 'Download',
+    ...(book ? { id: book.id } : {}),
     chapterTitle: job.chapterTitle || 'Chapter', pages, back: 'downloads',
+    ...(book ? { state: book.state || { page: 0 } } : {}),
   }));
 }
 

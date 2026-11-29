@@ -21,7 +21,7 @@ test('the browser keeps its title, start screen, Discord entry and wording', asy
 
 test('the PWA, first-run welcome and host-supplied settings sections live in their own modules', async () => {
   const app = await read('app.js');
-  assert.match(app, /import \{ setupInstallPrompt, registerServiceWorker \} from '\.\/core\/pwa\.js';/);
+  assert.match(app, /import \{ setupInstallPrompt, registerServiceWorker, scheduleStoragePersistence \} from '\.\/core\/pwa\.js';/);
   assert.match(app, /import \{ shouldShowWelcome, showWelcome \} from '\.\/screens\/welcome\.js';/);
   assert.doesNotMatch(app, /serviceWorker|beforeinstallprompt/);
   const pwa = await read('core/pwa.js');

@@ -22,6 +22,7 @@ import {
   sectionHeader, chip, icon, btn,
 } from '../core/ui.js';
 import { router } from '../core/store.js';
+import { platform } from '../core/platform.js';
 
 export const meta = {
   // Not a nav destination anymore — Discover (discover.js, AniList + MangaBaka fallback)
@@ -34,7 +35,7 @@ export const meta = {
 
 // Backed by the MangaBaka database (search-first, permissive CORS). We fetch a
 // broad manga search and rank it client-side by popularity to build the grid.
-const MB_SEARCH = 'https://api.mangabaka.dev/v1/series/search';
+const MB_SEARCH = 'https://api.mangabaka.org/v1/series/search';
 
 function mbPopularity(it) {
   const p = it && it.popularity && it.popularity.global;
@@ -151,6 +152,7 @@ function trendingCard(item) {
     const img = el('img', {
       loading: 'lazy',
       decoding: 'async',
+      ...(platform.publicImageCors ? { crossOrigin: 'anonymous', referrerPolicy: 'no-referrer' } : {}),
       alt: title,
       src,
     });

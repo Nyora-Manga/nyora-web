@@ -150,6 +150,7 @@ export function proxyImage(url, headers) {
 // it survives the proxy being cold/slow/unavailable. `onFail` runs only after
 // BOTH attempts fail.
 export function applyImage(img, url, headers, onFail) {
+  if (platform.applyImage) return platform.applyImage(img, url, headers, onFail);
   const u = (url || '').trim();
   if (!u) { if (onFail) onFail(); return; }
   if (u.startsWith('data:') || u.startsWith('blob:') || u.startsWith('/')) { img.src = u; return; }
@@ -953,8 +954,10 @@ export function modal({ title, body, actions } = {}) {
     btn(a.label, {
       primary: a.primary,
       variant: a.variant,
-      onClick: () => {
-        const keep = a.onClick && a.onClick() === false;
+      onClick: async () => {
+        let keep;
+        try { keep = a.onClick && (await a.onClick()) === false; }
+        catch (error) { toast(error.message || 'Could not complete this action'); return; }
         if (!keep) close();
       },
     }),

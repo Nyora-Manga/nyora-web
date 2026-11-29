@@ -103,3 +103,16 @@ export async function runMigrations() {
     } catch { /* leave pending; retried next launch */ }
   }
 }
+
+// One-time local data repairs, started from app.js. Deliberately after first
+// paint and idle-deferred so they never delay the UI; they re-render the current
+// screen only if they actually changed something.
+async function startMigrations() {
+  try { await api.prepareSourceMigration(); } catch { /* retry on catalogue load or sync */ }
+  runMigrations().catch(() => { /* best-effort by design */ });
+}
+
+export function scheduleMigrations() {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(startMigrations, { timeout: 8000 });
+  else setTimeout(startMigrations, 4000);
+}

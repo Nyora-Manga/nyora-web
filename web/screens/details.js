@@ -129,17 +129,12 @@ function backOverlayBar() {
 }
 
 // ── read marks (per-visitor overrides layered on the history-derived state) ──
-const READ_KEY = 'nyora.read.marks.v1';
-function loadReadMarks() { try { return JSON.parse(localStorage.getItem(READ_KEY)) || {}; } catch { return {}; } }
-function saveReadMarks(m) { try { localStorage.setItem(READ_KEY, JSON.stringify(m)); } catch { /* private mode */ } }
 function readOverrides(mangaId) {
-  const e = (loadReadMarks()[mangaId]) || {};
-  return { read: new Set(e.read || []), unread: new Set(e.unread || []) };
+  const marks = library.readMarks(mangaId);
+  return { read: new Set(marks.read || []), unread: new Set(marks.unread || []) };
 }
-function saveOverrides(mangaId, ov) {
-  const all = loadReadMarks();
-  all[mangaId] = { read: [...ov.read], unread: [...ov.unread] };
-  saveReadMarks(all);
+async function saveOverrides(mangaId, ov) {
+  await library.saveReadMarks({ mangaId, read: [...ov.read], unread: [...ov.unread] });
 }
 
 // The manga's current reading progress entry (for the in-progress bar).
@@ -377,8 +372,8 @@ function buildDetails(view, sid, url, manga, chapters, params) {
       onClick: () => { if (state2.sortKey === 'date') state2.asc = !state2.asc; else { state2.sortKey = 'date'; state2.asc = false; } renderRows(); } },
   ], r.left, r.bottom + 6); }, 'Sort');
   const markAllBtn = iconBtn('check', (e) => { const r = e.currentTarget.getBoundingClientRect(); contextMenu([
-    { label: 'Mark all as read', icon: 'check', onClick: () => { for (const c of readingOrder) setRead(c, true); renderRows(); toast('Marked all read'); } },
-    { label: 'Mark all as unread', onClick: () => { for (const c of readingOrder) setRead(c, false); renderRows(); toast('Marked all unread'); } },
+    { label: 'Mark all as read', icon: 'check', onClick: () => { for (const c of readingOrder) { overrides.read.add(c.url); overrides.unread.delete(c.url); } saveOverrides(mangaId, overrides); renderRows(); toast('Marked all read'); } },
+    { label: 'Mark all as unread', onClick: () => { for (const c of readingOrder) { overrides.unread.add(c.url); overrides.read.delete(c.url); } saveOverrides(mangaId, overrides); renderRows(); toast('Marked all unread'); } },
   ], r.left, r.bottom + 6); }, 'Mark');
 
   const branches = [...new Set(chapters.map(chapterBranch))];
@@ -763,7 +758,7 @@ function openTracking(manga, mangaId, title, currentChapter = 0) {
     const connected = tracking.connectedTrackers();
     if (!connected.length) {
       body.replaceChildren(emptyState(
-        'No trackers connected — Connect AniList, MyAnimeList, MangaBaka or Kitsu in Settings → Tracking to sync your progress.',
+        platform.copy.noTrackersHint || 'No trackers connected — Connect AniList, MyAnimeList, MangaBaka or Kitsu in Settings → Tracking to sync your progress.',
         'bookmark'));
       return;
     }

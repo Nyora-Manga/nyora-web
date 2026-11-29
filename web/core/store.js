@@ -6,7 +6,7 @@
 //  router : hash router. navigate(name, params) -> '#/name?k=v'; onChange(cb);
 //           current() -> {name, params}; back(); start(routesMap, defaultName).
 
-const STORAGE_KEY = 'nyora.prefs';
+import { prefDefaults, readPrefs, writePrefs, commitPrefs, readMangaCache, writeMangaCache } from './prefs-storage.js';
 
 const WALLPAPER_ACCENT = 'wallpaper';
 const LEGACY_AUTO_ACCENT = 'auto';
@@ -160,14 +160,12 @@ function deepMerge(target, patch) {
   return target;
 }
 
+deepMerge(DEFAULT_PREFS, prefDefaults);
+
 function loadPrefs() {
   const base = deepClone(DEFAULT_PREFS);
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) deepMerge(base, JSON.parse(raw));
-  } catch {
-    /* corrupt storage — fall back to defaults */
-  }
+  const saved = readPrefs();
+  if (saved) deepMerge(base, saved);
   return base;
 }
 
@@ -183,28 +181,15 @@ function createStore() {
   const mangaCache = new Map();
   // Persist the cover cache so covers survive reloads and flow into details,
   // favourites and the library (the source `details` endpoint often omits them).
-  const MANGA_CACHE_KEY = 'nyora.mangacache.v1';
   const MANGA_CACHE_MAX = 500;
-  try {
-    const saved = JSON.parse(localStorage.getItem(MANGA_CACHE_KEY) || '[]');
-    if (Array.isArray(saved)) for (const [url, v] of saved) if (url && v) mangaCache.set(url, v);
-  } catch { /* corrupt/absent — ignore */ }
+  for (const [url, v] of readMangaCache()) if (url && v) mangaCache.set(url, v);
   let _mcTimer = null;
   function persistMangaCache() {
-    if (_mcTimer) return;
+    if (_mcTimer || !writeMangaCache) return;
     _mcTimer = setTimeout(() => {
       _mcTimer = null;
-      try { localStorage.setItem(MANGA_CACHE_KEY, JSON.stringify([...mangaCache.entries()].slice(-MANGA_CACHE_MAX))); }
-      catch { /* quota — ignore */ }
+      writeMangaCache([...mangaCache.entries()].slice(-MANGA_CACHE_MAX));
     }, 800);
-  }
-
-  function persist() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-    } catch {
-      /* storage full / disabled — ignore, state still lives in memory */
-    }
   }
 
   function notify() {
@@ -227,11 +212,21 @@ function createStore() {
       return deepClone(prefs);
     },
 
-    /** Deep-merge a patch, persist, apply theme, and notify subscribers. */
+    /** Deep-merge a patch, persist, apply theme, and notify subscribers. Where
+     *  the host commits preferences itself, returns a promise and applies the
+     *  saved preferences once they are committed. */
     set(patch) {
       if (!patch || typeof patch !== 'object') return store.get();
+      if (commitPrefs) {
+        return commitPrefs(patch).then((committed) => {
+          prefs = deepMerge(deepClone(DEFAULT_PREFS), committed);
+          applyTheme();
+          notify();
+          return store.get();
+        });
+      }
       deepMerge(prefs, patch);
-      persist();
+      writePrefs(prefs);
       applyTheme();
       notify();
       return store.get();

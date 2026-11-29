@@ -1,7 +1,9 @@
-// core/pwa.js — the installable web app: service worker registration and the
-// install banner. A host that installs and updates the app itself (the desktop)
-// supplies this module with no-op versions.
+// core/pwa.js — the installable web app: service worker registration, the
+// install banner and the storage persistence request. A host that installs,
+// updates and stores the app itself (the desktop) supplies this module with
+// no-op versions.
 import { el, btn, $ } from './ui.js';
+import library from './library.js';
 
 // PWA: register the service worker (no-op in dev/insecure contexts).
 // updateViaCache:'none' forces the browser to revalidate sw.js on every check,
@@ -76,4 +78,43 @@ export function setupInstallPrompt() {
     const b = $('.install-banner');
     if (b) { b.classList.remove('show'); setTimeout(() => b.remove(), 250); }
   }
+}
+
+// ── keep the user's data across days and weeks ──────────────────────────────
+// Everything this app owns — library, history, sync session, downloaded models,
+// offline chapters — is script-writable storage. Browsers evict that: Chrome
+// under pressure, and Safari's ITP wipes localStorage / IndexedDB / Cache API
+// after SEVEN DAYS without a visit. A persistence grant is the only thing that
+// exempts an origin from both, and until now it was only requested when a model
+// download started, so someone who never touched Experimental had nothing
+// protecting the library they had spent weeks building.
+//
+// Asked for only once there is something to lose. Firefox turns persist() into
+// a permission prompt, and a first-ever visitor with an empty library should
+// not be interrupted to protect nothing — a returning user with favourites,
+// history or a signed-in session should.
+function requestStoragePersistence() {
+  try {
+    if (!navigator.storage || !navigator.storage.persist) return;
+    Promise.resolve(navigator.storage.persisted ? navigator.storage.persisted() : false)
+      .then((already) => {
+        if (already || !hasDataWorthKeeping()) return;
+        return navigator.storage.persist();
+      })
+      .catch(() => { /* denied or unsupported — nothing else to try */ });
+  } catch { /* ignore */ }
+}
+
+function hasDataWorthKeeping() {
+  try {
+    if ((library.favourites().entries || []).length) return true;
+    if ((library.history().entries || []).length) return true;
+  } catch { /* library unreadable — fall through */ }
+  try { return !!localStorage.getItem('nyora.sync.session.v1'); } catch { return false; }
+}
+
+// After first paint: this is housekeeping, not something the UI waits on.
+export function scheduleStoragePersistence() {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(requestStoragePersistence, { timeout: 6000 });
+  else setTimeout(requestStoragePersistence, 3000);
 }
