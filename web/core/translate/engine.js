@@ -15,6 +15,7 @@
 
 import { api } from '../api.js';
 import { store } from '../store.js';
+import { platform } from '../platform.js';
 import { translateBatch, refineBatch } from './mt.js';
 
 const WORKER_PATH = '/core/translate/tl-worker.js';
@@ -323,7 +324,7 @@ function runPage(bitmap, lang, onProgress) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
     pending.set(id, { resolve, reject, onProgress });
-    worker.postMessage({ type: 'page', id, bitmap, lang }, [bitmap]);
+    worker.postMessage({ type: 'page', id, bitmap, lang, bubbleLayout: platform.translationBubbleLayout }, [bitmap]);
   });
 }
 

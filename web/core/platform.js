@@ -28,6 +28,19 @@ export const platform = {
   //     importComics({ router, toast }) }
   // The browser has none, so its library keeps the Recent / Title sort only.
   libraryTools: null,
+  // The document title on Explore and on screens without a title of their own.
+  appTitle: 'Nyora — Free Online Manga Reader in Your Browser',
+  // The screen a launch with no route opens.
+  startRoute: 'discover',
+  // A Join Discord entry in the sidebar's App group.
+  discordNav: true,
+  // Host wording for text whose browser version would be untrue there, by key. A missing key keeps
+  // the browser text: preferencesSyncTip (preferences card), aiRefineInfo and aiEndpointInfo
+  // (Settings → Experimental → Translation).
+  copy: {},
+  // Ask the translation worker for bubble-interior layout boxes (blocks[i].layoutBoxes) as well as
+  // the detected text boxes. The browser overlay letters the detected boxes only, so it skips them.
+  translationBubbleLayout: false,
 };
 
 export default platform;

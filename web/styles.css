@@ -310,7 +310,7 @@ button { cursor: pointer; }
 .sidebar::-webkit-scrollbar,
 .d2-info::-webkit-scrollbar,
 .d2-chapter-scroll::-webkit-scrollbar { display: none; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hidden { display: none !important; }
 ::selection { background: var(--accent-soft); }
 
