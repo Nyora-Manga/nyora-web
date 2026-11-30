@@ -1,4 +1,5 @@
 import { mountBrowserDesktop } from './desktop/browser-shell.js';
+import { mountSourceStatus } from './desktop/source-status.js';
 import { mountIOSHeader } from './ios/ios-shell.js';
 // Nyora Web — app shell bootstrap + router dispatch.
 //
@@ -477,9 +478,12 @@ buildSidebar();
 buildMobileNav();
 buildTabbar();
 wireTopbar();
-setupInstallPrompt();
+// The browser's install prompt, service worker and storage request; a host installs and stores
+// itself (platform.capabilities).
+const { capabilities } = platform;
+if (capabilities.pwa) setupInstallPrompt();
 setupPullToRefresh();
-registerServiceWorker();
+if (capabilities.pwa) registerServiceWorker();
 router.onChange(dispatch);
 mountBrowserDesktop({ router, store, buildSidebar, syncNav, render: dispatch });
 mountIOSHeader({ router, store, metas });
@@ -488,7 +492,7 @@ mountIOSHeader({ router, store, metas });
 // restore from backup). Show it BEFORE any main content renders so the app shell
 // never flashes behind it; only start routing — which renders the first screen
 // into #view — once the user proceeds.
-if (shouldShowWelcome()) {
+if (capabilities.welcome && shouldShowWelcome()) {
   // Genuine first run — the welcome screen is the introduction, so record the
   // version rather than stacking a "what's new" dialog on top of it.
   markChangelogSeen();
@@ -498,10 +502,12 @@ if (shouldShowWelcome()) {
   // Existing installs have no stored version, so this fires once for people
   // already using the app. Wait for the splash to clear so it doesn't animate
   // in behind it.
-  if (shouldShowChangelog()) setTimeout(() => showChangelog(), 900);
+  if (capabilities.changelog && shouldShowChangelog()) setTimeout(() => showChangelog(), 900);
 }
 
-scheduleStoragePersistence();
+if (capabilities.pwa) scheduleStoragePersistence();
+// A host that checks source access itself shows a notice while a source needs a check.
+if (platform.sourceAccess) mountSourceStatus(platform.sourceAccess, { router, toast });
 
 // Fade out the boot splash once the shell + first screen have painted, so the
 // user never sees the empty black shell while modules were loading.
@@ -515,7 +521,7 @@ function hideSplash() {
 }
 requestAnimationFrame(() => requestAnimationFrame(hideSplash));
 
-scheduleMigrations();
+if (capabilities.migrations) scheduleMigrations();
 window.addEventListener('nyora:migrated', () => {
   // Repaired rows are already on screen — refresh so they pick up the metadata.
   try { router.reload ? router.reload() : dispatch(); } catch { /* ignore */ }
@@ -524,11 +530,14 @@ window.addEventListener('nyora:migrated', () => {
 // Continuous cloud sync (startup pull + debounced push + focus resync), so web
 // history/library stays in lockstep with the mac/Android apps instead of only
 // syncing on sign-in or a manual "Sync Now".
-initAutoSync();
+if (capabilities.autoSync) initAutoSync();
 window.addEventListener('nyora:synced', () => {
   // A pull may have merged in remote reads/favourites — refresh the current view.
   try { router.reload ? router.reload() : dispatch(); } catch { /* ignore */ }
 });
+
+// The host's own events, now that the app routes.
+platform.started?.({ router, store, toast });
 
 // Splash failsafes: #splash is a fixed full-screen overlay, so any boot throw or
 // failed module load that skips the rAF above would leave it covering the app

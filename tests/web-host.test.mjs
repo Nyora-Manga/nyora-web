@@ -13,7 +13,7 @@ function slice(source, start, end) {
 
 test('the browser keeps its image loader, bookmarks, cover backfill and search width', () => {
   assert.equal(platform.applyImage, null);
-  assert.equal(platform.sourceVerification, null);
+  assert.equal(platform.sourceAccess, null);
   assert.equal(platform.publicImageCors, false);
   assert.equal(platform.exactBookmarks, false);
   assert.equal(platform.favouriteCoverBackfill, true);
@@ -114,7 +114,7 @@ test('explore offers to install a deep-linked source it does not have', async ()
   assert.match(explore, /' is not installed\.'/);
   assert.match(explore, /btn\('Install source', \{ variant: 'accent'/);
   assert.match(explore, /verification\[_ \]required/);
-  assert.match(explore, /return platform\.sourceVerification \? platform\.sourceVerification\(source\) : null;/);
+  assert.match(explore, /return platform\.sourceAccess \? sourceVerificationButton\(source\) : null;/);
   assert.doesNotMatch(explore, /localStorage/);
 });
 
@@ -137,10 +137,15 @@ test('MangaBaka searches use its current API host, which the CSP allows', async 
   assert.match(await read('_headers'), /connect-src [^\n]*https:\/\/api\.mangabaka\.org/);
 });
 
-test('browser-only startup work lives in modules a host can replace', async () => {
+test('browser-only startup work runs only with its platform capability', async () => {
   const app = await read('app.js');
-  assert.match(app, /^scheduleStoragePersistence\(\);$/m);
-  assert.match(app, /^scheduleMigrations\(\);$/m);
+  for (const [capability, call] of [['pwa', 'setupInstallPrompt()'], ['pwa', 'registerServiceWorker()'], ['pwa', 'scheduleStoragePersistence()'],
+    ['migrations', 'scheduleMigrations()'], ['autoSync', 'initAutoSync()']]) {
+    assert.match(app, new RegExp(`^if \\(capabilities\\.${capability}\\) ${call.replace(/[()]/g, '\\$&')};$`, 'm'), call);
+  }
+  assert.match(app, /^if \(capabilities\.welcome && shouldShowWelcome\(\)\) \{$/m);
+  assert.match(app, /if \(capabilities\.changelog && shouldShowChangelog\(\)\) setTimeout/);
+  for (const [name, on] of Object.entries(platform.capabilities)) assert.equal(on, true, name);
   assert.doesNotMatch(app, /localStorage\.|requestStoragePersistence|startMigrations/);
   assert.match(await read('core/pwa.js'), /export function scheduleStoragePersistence\(\)/);
   assert.match(await read('core/migrations.js'), /export function scheduleMigrations\(\)/);

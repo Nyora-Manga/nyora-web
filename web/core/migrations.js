@@ -7,17 +7,18 @@
 import library from './library.js';
 import { api } from './api.js';
 import { store } from './store.js';
+import { readLocal, writeLocal } from './device-storage.js';
 
 const DONE_KEY = 'nyora.migrations.done.v1';
 
 function doneSet() {
-  try { return new Set(JSON.parse(localStorage.getItem(DONE_KEY) || '[]')); }
+  try { return new Set(JSON.parse(readLocal(DONE_KEY) || '[]')); }
   catch { return new Set(); }
 }
 function markDone(name) {
   try {
     const s = doneSet(); s.add(name);
-    localStorage.setItem(DONE_KEY, JSON.stringify([...s]));
+    writeLocal(DONE_KEY, JSON.stringify([...s]));
   } catch { /* private mode — it just runs again next time */ }
 }
 

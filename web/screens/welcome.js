@@ -7,6 +7,7 @@
 // against the self-hosted sync server, plus guest and restore actions.
 
 import { el, toast } from '../core/ui.js';
+import { readLocal, writeLocal } from '../core/device-storage.js';
 import sync from '../core/sync.js';
 import api from '../core/api.js';
 import { populatePreferencesCard } from './preferences.js';
@@ -21,14 +22,15 @@ const ICON_DISCORD = '<svg viewBox="0 0 24 24" width="17" height="17" fill="curr
 export function shouldShowWelcome() {
   try {
     if (sync.status().isAuthenticated) return false;
-    return localStorage.getItem(ONBOARD_KEY) !== '1';
+    // A browser that refuses storage could never record the choice, so it is not asked.
+    return readLocal(ONBOARD_KEY, '1') !== '1';
   } catch {
     return false;
   }
 }
 
 function markOnboarded() {
-  try { localStorage.setItem(ONBOARD_KEY, '1'); } catch { /* private mode */ }
+  writeLocal(ONBOARD_KEY, '1');
 }
 
 /** Mount the welcome overlay. Calls `onDone()` once the user proceeds. */

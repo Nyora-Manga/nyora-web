@@ -11,6 +11,7 @@
 // second dialog on top (see markChangelogSeen).
 
 import { el, icon, modal } from './ui.js';
+import { readLocal, writeLocal } from './device-storage.js';
 
 const SEEN_KEY = 'nyora.changelog.seen';
 
@@ -93,13 +94,13 @@ export const CHANGELOG = [
 ];
 
 function storedVersion() {
-  try { return localStorage.getItem(SEEN_KEY); } catch { return APP_VERSION; }
+  return readLocal(SEEN_KEY, APP_VERSION);
 }
 
 // Record the current version WITHOUT showing anything — used for first runs,
 // where the welcome screen already covers the introduction.
 export function markChangelogSeen() {
-  try { localStorage.setItem(SEEN_KEY, APP_VERSION); } catch { /* private mode */ }
+  writeLocal(SEEN_KEY, APP_VERSION);
 }
 
 export function shouldShowChangelog() {

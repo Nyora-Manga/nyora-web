@@ -4,8 +4,10 @@
 // desktop keeps search history in its native preferences), so a write may
 // return a promise; callers that care return it.
 
-export function readLocal(key) {
-  try { return localStorage.getItem(key); } catch { return null; }
+// The value, or null when none is saved. `blocked` is the answer when the browser refuses access
+// to its storage, for a caller whose safe default differs from "nothing saved".
+export function readLocal(key, blocked = null) {
+  try { return localStorage.getItem(key); } catch { return blocked; }
 }
 
 export function writeLocal(key, value) {

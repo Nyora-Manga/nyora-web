@@ -4,6 +4,7 @@
 // no-op versions.
 import { el, btn, $, toast } from './ui.js';
 import library from './library.js';
+import { readLocal, writeLocal } from './device-storage.js';
 
 // Update cached assets without discarding an active reader or local file handles.
 // The new app is loaded on the user's next normal navigation/reload.
@@ -36,11 +37,11 @@ export function setupInstallPrompt() {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferred = e;
-    if (localStorage.getItem('nyora.install.dismissed') === '1') return;
+    if (readLocal('nyora.install.dismissed') === '1') return;
     showBanner();
   });
   window.addEventListener('appinstalled', () => {
-    localStorage.setItem('nyora.install.dismissed', '1');
+    writeLocal('nyora.install.dismissed', '1');
     const b = $('.install-banner'); if (b) b.remove();
   });
 
@@ -68,7 +69,7 @@ export function setupInstallPrompt() {
     deferred = null;
   }
   function dismiss() {
-    localStorage.setItem('nyora.install.dismissed', '1');
+    writeLocal('nyora.install.dismissed', '1');
     const b = $('.install-banner');
     if (b) { b.classList.remove('show'); setTimeout(() => b.remove(), 250); }
   }
@@ -104,7 +105,7 @@ function hasDataWorthKeeping() {
     if ((library.favourites().entries || []).length) return true;
     if ((library.history().entries || []).length) return true;
   } catch { /* library unreadable — fall through */ }
-  try { return !!localStorage.getItem('nyora.sync.session.v1'); } catch { return false; }
+  return !!readLocal('nyora.sync.session.v1');
 }
 
 // After first paint: this is housekeeping, not something the UI waits on.

@@ -28,6 +28,11 @@ export function writePrefs(prefs) {
   }
 }
 
+/** Forgets every saved preference (Settings → Advanced → Reset all settings). */
+export function resetPrefs() {
+  localStorage.removeItem(STORAGE_KEY);
+}
+
 // commitPrefs(patch) -> Promise<saved prefs>: set by a host whose store must
 // accept a patch before the app shows it. null: writePrefs after merging.
 export const commitPrefs = null;

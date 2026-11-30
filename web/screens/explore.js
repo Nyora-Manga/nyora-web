@@ -1,5 +1,6 @@
 import { openSourceFilters } from '../desktop/source-filters.js';
 import { filterLabel } from '../desktop/source-filter-state.js';
+import { sourceVerificationButton } from '../desktop/source-status.js';
 // screens/explore.js — android-style Explore.
 //
 // Landing (default): a universal search field, a 2x2 quick-actions card
@@ -38,9 +39,9 @@ function lsSet(key, value) {
   return writeLocal(key, String(value));
 }
 
-// The host's Verify source control, where it has one.
+// The host's Verify source control, where it checks source access itself.
 function verifyButton(source) {
-  return platform.sourceVerification ? platform.sourceVerification(source) : null;
+  return platform.sourceAccess ? sourceVerificationButton(source) : null;
 }
 function isMobile() {
   try { return window.matchMedia(MOBILE_MQ).matches; } catch { return false; }
@@ -769,7 +770,7 @@ export function render(view, params) {
   function friendlyBrowseError(msg) {
     const m = String(msg || '');
     if (/\b40[13]\b|cloudflare|just a moment|challenge|forbidden|verification[_ ]required/i.test(m)) {
-      return platform.sourceVerification
+      return platform.sourceAccess
         ? 'Use Verify source to check access. Complete any check, then close the window. Nyora will check the source automatically.'
         : "This source is blocked and can't be reached right now. Try another source.";
     }
