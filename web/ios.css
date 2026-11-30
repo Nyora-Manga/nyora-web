@@ -24,7 +24,6 @@ html:root[data-ui-layout="IOS_GLASS"][data-theme="DARK"] {
   --seg-track: #111114; --seg-active: #38383e;
   --surface-grad: var(--surface1); --bg-tint: none;
 }
-html:root[data-ui-layout="IOS_GLASS"][data-theme="DARK"]:not(.soft-dark) { --bg: #000; }
 html:root[data-ui-layout="IOS_GLASS"][data-theme="LIGHT"] {
   --bg: #f5f5f7; --bg-elev: #fff;
   --surface1: #fff; --surface2: #ebebef; --surface3: #dedee5;

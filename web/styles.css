@@ -11,8 +11,8 @@
  * Components.swift.
  *
  * Theming contract (core/store.js): <html>/<body> carry data-theme =
- * "DARK" | "LIGHT" and an inline --accent / --on-accent. Everything else
- * derives. The names the screens were written against (--bg, --surface1,
+ * "DARK" | "LIGHT"; the two palettes below are the only themes. Everything
+ * else derives. The names the screens were written against (--bg, --surface1,
  * --text-dim, --border …) are kept below as aliases of the palette.
  */
 
@@ -81,7 +81,6 @@
   --card-border-hover: var(--line-strong);
   --text-on-surface-muted: var(--muted);
   --pure-white: #ffffff;
-  --pure-black: #000000;
   --surface-ink: var(--paper);
   --cover-ink-top: var(--canvas);
   --cover-ink-bottom: var(--canvas);
@@ -1555,29 +1554,6 @@ body.reader-active .view {
    no bordered card container. */
 .settings-section { background: none; border: none; border-radius: 0; padding: 0; margin-bottom: 34px; max-width: 760px; }
 .settings-section h2 { margin: 0 0 12px; font-size: 18px; }
-.swatches { display: flex; gap: 10px; flex-wrap: wrap; }
-.swatch { width: 32px; height: 32px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: transform 0.12s var(--ease); }
-.swatch:hover { transform: scale(1.12); }
-.swatch.active { border-color: var(--text); box-shadow: 0 0 0 3px var(--accent-soft); }
-
-/* ---- colour-scheme preview cards (android item_color_scheme) ---------- */
-/* Single scrollable row (horizontal), with the scrollbar hidden for a clean
-   look. Padding keeps the selected card's 2px ring from being clipped. */
-.scheme-cards { display: flex; gap: 12px; overflow-x: auto; padding: 6px; scroll-snap-type: x proximity; scrollbar-width: none; }
-.scheme-cards::-webkit-scrollbar { display: none; }
-.scheme-card { flex: 0 0 auto; cursor: pointer; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; gap: 6px; outline: none; }
-.scheme-card-surface { position: relative; width: 84px; height: 116px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--border); padding: 10px; box-sizing: border-box; display: flex; flex-direction: column; transition: box-shadow 0.15s var(--ease), border-color 0.15s var(--ease); }
-.scheme-card:hover .scheme-card-surface { border-color: var(--card-primary); }
-.scheme-card:focus-visible .scheme-card-surface { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--card-primary); }
-.scheme-card.active .scheme-card-surface { border-color: var(--card-primary); box-shadow: 0 0 0 2px var(--card-primary); }
-.scheme-abc { font-size: 13px; font-weight: 500; color: var(--text); line-height: 1; margin-bottom: auto; }
-.scheme-bar { display: block; height: 6px; border-radius: 4px; margin-top: 6px; }
-.scheme-primary { position: absolute; inset-inline-end: 10px; inset-block-end: 10px; width: 18px; height: 18px; border-radius: 6px; }
-.scheme-check { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; color: var(--card-primary); opacity: 0; transform: scale(0.6); transition: opacity 0.15s var(--ease), transform 0.15s var(--ease-spring); }
-.scheme-check svg { width: 18px; height: 18px; }
-.scheme-card.active .scheme-check { opacity: 1; transform: scale(1); }
-.scheme-name { font-size: 12px; font-weight: 600; color: var(--text-dim); }
-.scheme-card.active .scheme-name { color: var(--text); }
 
 /* ---- switch ---------------------------------------------------------- */
 .switch { position: relative; display: inline-block; width: 46px; height: 27px; flex: 0 0 46px; }
@@ -1986,11 +1962,6 @@ body.reader-active .view {
   .field input[type="text"], .field input[type="number"], .field input[type="password"],
   .field input[type="email"], .field input[type="url"], .field input[type="search"], .field input:not([type]),
   .field select, input.field, select.field { height: 44px; }
-  .swatch { width: 34px; height: 34px; }
-  .swatch:hover { transform: scale(1.1); }
-  .swatch.active { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
-  .scheme-cards { gap: 10px; margin: 0; padding: 6px 4px 12px; }
-  .scheme-card-surface { width: 76px; height: 106px; }
   .switch { width: 48px; height: 28px; flex-basis: 48px; }
   .switch .slider::before { width: 22px; height: 22px; }
   .switch input:checked + .slider::before { transform: translateX(20px); }
@@ -3269,15 +3240,6 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   scroll-behavior: auto !important;
 }
 
-/* ---- appearance options ------------------------------------------------ */
-/* Dark surfaces: SOFT is MacLean's paper and canvas (the default); BLACK keeps
-   a true-black paper for OLED screens and raises the canvas just enough. */
-html:not(.soft-dark)[data-theme="DARK"] {
-  --paper: #000000;
-  --canvas: #130F10;
-  --line: #2A2122;
-  --line-strong: #463A3B;
-}
 /* Disable backdrop blur (low-power devices). */
 body.no-blur *, body.no-blur *::before, body.no-blur *::after {
   backdrop-filter: none !important;
@@ -3293,19 +3255,6 @@ body.no-blur *, body.no-blur *::before, body.no-blur *::after {
 :where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .nav-label { height: 0; padding: 8px 0 0; margin-top: 8px; overflow: hidden; color: transparent; }
 :where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .nav-item { justify-content: center; width: 40px; height: 34px; min-height: 34px; padding: 0; gap: 0; }
 :where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .nav-item span:not(.icon) { display: none; }
-/* Custom accent color swatch (settings). */
-.accent-picker {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: none;
-  cursor: pointer;
-}
-.accent-picker::-webkit-color-swatch-wrapper { padding: 2px; }
-.accent-picker::-webkit-color-swatch { border: none; border-radius: 5px; }
-.accent-picker::-moz-color-swatch { border: none; border-radius: 5px; }
 
 /* ---- phone chrome ------------------------------------------------------ */
 .discover-hero { border: 1px solid var(--line); border-radius: var(--radius); background: var(--canvas); box-shadow: none; }
@@ -3426,7 +3375,7 @@ body.hide-card-titles .card .cover { border-radius: 7px; border: 1px solid var(-
 .wlc-ghost { border: 1px solid var(--line-strong); border-radius: 0; background: transparent; color: var(--ink); }
 .wlc-ghost:hover:not(:disabled) { background: var(--hover); transform: none; }
 
-/* onboarding: appearance picks (theme segmented + accent swatches) */
+/* onboarding: theme picker */
 .wlc-theme-seg {
   display: inline-flex;
   gap: 2px;
@@ -3448,25 +3397,8 @@ body.hide-card-titles .card .cover { border-radius: 7px; border: 1px solid var(-
   transition: background 0.14s var(--ease), color 0.14s var(--ease);
 }
 .wlc-seg-btn.active { background: var(--canvas); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
-.wlc-swatches { display: flex; flex-wrap: wrap; gap: 10px; }
-.wlc-swatch {
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: 50%;
-  background: var(--sw);
-  cursor: pointer;
-  transition: box-shadow 0.14s var(--ease);
-  box-shadow: 0 0 0 1px var(--line);
-}
-.wlc-swatch:hover { transform: none; box-shadow: 0 0 0 1px var(--line-strong); }
-.wlc-swatch.active { box-shadow: 0 0 0 2px var(--canvas), 0 0 0 3px var(--ink); transform: none; }
 
-/* onboarding scheme cards: wrap instead of horizontal scroll */
-.wlc-scheme-cards { flex-wrap: wrap; overflow: visible; margin-bottom: 4px; }
-
-/* Checked switch thumb must contrast the accent track (white-accent schemes
-   like Kanade/Yuki made a white thumb invisible on a white track). */
+/* Checked switch thumb: on-accent, so it reads against the accent track. */
 .switch input:checked + .slider::before {
   background: var(--on-accent);
 }

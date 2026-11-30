@@ -2,10 +2,10 @@
 // sources. Shown after the first-run welcome (screens/welcome.js) and on its own
 // from Settings' "Re-run setup".
 
-import { el, spinner, langCode, languageOptions, schemeCard, segmented } from '../core/ui.js';
+import { el, spinner, langCode, languageOptions, segmented } from '../core/ui.js';
 import sync from '../core/sync.js';
 import api from '../core/api.js';
-import { store, COLOR_SCHEMES } from '../core/store.js';
+import { store } from '../core/store.js';
 import { platform } from '../core/platform.js';
 
 // Build the preferences UI into `card` and wire the CTA to apply the choices
@@ -117,17 +117,13 @@ export function populatePreferencesCard(card, opts = {}) {
       applyAndFinish(entries);
     });
 
-    // Appearance — applied LIVE so the pick gives instant feedback (the CTA
-    // and accents on this very card recolor as you tap).
+    // Theme — applied live so this very card recolours as you tap.
     const prefsNow = store.get();
-    let theme = ['SYSTEM', 'LIGHT', 'DARK'].includes(prefsNow.appearance) ? prefsNow.appearance : 'DARK';
     const themeSeg = segmented(
       [{ label: 'System', value: 'SYSTEM' }, { label: 'Dark', value: 'DARK' }, { label: 'Light', value: 'LIGHT' }],
-      theme,
+      ['SYSTEM', 'LIGHT', 'DARK'].includes(prefsNow.appearance) ? prefsNow.appearance : 'DARK',
       async (v) => {
-        theme = v;
         await platform.mutate(() => store.set({ appearance: v }));
-        paintSchemeCards(); // card previews depend on the effective theme
         syncThemeAria();
       });
     themeSeg.classList.add('wlc-theme-seg');
@@ -135,33 +131,14 @@ export function populatePreferencesCard(card, opts = {}) {
       for (const c of themeSeg.children) c.setAttribute('aria-pressed', c.classList.contains('active') ? 'true' : 'false');
     };
     syncThemeAria();
-    // Colour schemes as the same preview cards Settings uses.
-    const swatches = el('div', { class: 'scheme-cards wlc-scheme-cards' });
-    function paintSchemeCards() {
-      const effective = theme === 'SYSTEM'
-        ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'LIGHT' : 'DARK')
-        : theme;
-      const current = COLOR_SCHEMES.some((s) => s.id === store.get().accent) ? store.get().accent : 'rose';
-      swatches.replaceChildren(...COLOR_SCHEMES.map((s) => schemeCard(s, {
-        active: s.id === current,
-        appearance: effective,
-        onChoose: async (node) => {
-          await platform.mutate(() => store.set({ accent: s.id }));
-          for (const c of swatches.children) c.classList.remove('active');
-          node.classList.add('active');
-        },
-      })));
-    }
-    paintSchemeCards();
 
     // Head fixed; sections scroll; foot (count + CTA) pinned so the CTA is always
     // reachable even with a long language list.
     const body = el('div', { class: 'wlc-prefs-body' },
       el('div', { class: 'wlc-prefs-section' },
         el('div', { class: 'wlc-prefs-label' }, 'Appearance'),
-        el('p', { class: 'wlc-prefs-hint' }, 'Theme and accent colour — applied instantly; fine-tune later in Settings.'),
-        themeSeg,
-        swatches),
+        el('p', { class: 'wlc-prefs-hint' }, 'Applied instantly; change it any time in Settings.'),
+        themeSeg),
       el('div', { class: 'wlc-prefs-section' }, nsfwRow),
       el('div', { class: 'wlc-prefs-section' },
         el('div', { class: 'wlc-prefs-label' }, 'Languages'),

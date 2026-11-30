@@ -2,7 +2,7 @@
 // toasts and small formatters shared by every screen.
 
 import { api, sourceDisplayName } from './api.js';
-import { store, resolveAccent, detectBrowserAccent } from './store.js';
+import { store } from './store.js';
 import library from './library.js';
 import { platform } from './platform.js';
 // Material You prebuilt card surface (Material Web's <md-elevated-card>). Loaded
@@ -169,38 +169,6 @@ export function applyImage(img, url, headers, onFail) {
     else if (stage === 1) { stage = 2; if (onFail) onFail(); }
   });
   img.src = canDirect ? abs : proxyImage(abs, headers);
-}
-
-// ---- schemeCard : colour-scheme preview card ------------------------------
-// Mirrors android's item_color_scheme.xml: a mini surface with an "Abc" label,
-// two secondary-tone bars, a primary swatch, a check when active, and the
-// scheme name beneath. Shared by Settings → Appearance and onboarding.
-export function schemeCard(scheme, { active, appearance, onChoose } = {}) {
-  const primary = scheme.wallpaper
-    ? (detectBrowserAccent() || resolveAccent('wallpaper', appearance))
-    : (appearance === 'LIGHT' ? scheme.light : scheme.dark);
-  const secondary = scheme.wallpaper ? primary : (scheme.sec || scheme.dark);
-  const check = icon('check');
-  check.classList.add('scheme-check');
-  const surface = el('div', { class: 'scheme-card-surface' },
-    el('span', { class: 'scheme-abc' }, 'Abc'),
-    el('span', { class: 'scheme-bar', style: { background: secondary, width: '40%' } }),
-    el('span', { class: 'scheme-bar', style: { background: secondary, width: '70%' } }),
-    el('span', { class: 'scheme-primary', style: { background: primary } }),
-    check,
-  );
-  const cardEl = el('div', {
-    class: active ? 'scheme-card active' : 'scheme-card',
-    role: 'button', tabindex: '0', title: scheme.name,
-    style: { '--card-primary': primary },
-  },
-    surface,
-    el('span', { class: 'scheme-name' }, scheme.name),
-  );
-  const choose = () => onChoose && onChoose(cardEl);
-  cardEl.addEventListener('click', choose);
-  cardEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } });
-  return cardEl;
 }
 
 // ---- contextMenu : Material action menu ----------------------------------
@@ -632,7 +600,7 @@ export function chip(text, opts = {}) {
   }
   const node = el('span', props, text);
   // A <span role="button"> doesn't fire click on Enter/Space — wire it by hand,
-  // mirroring card()/schemeCard().
+  // mirroring card().
   if (opts.onClick) {
     node.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opts.onClick(e); }

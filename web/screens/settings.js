@@ -3,16 +3,16 @@
 import { api } from '../core/api.js';
 import { colorizeModelReady, downloadColorizeModel } from '../core/colorize/engine.js';
 import {
-  el, toast, btn, sectionHeader, confirmDialog, icon, iconBtn, menuSelect, m3Range, schemeCard, segmented,
+  el, toast, btn, sectionHeader, confirmDialog, icon, iconBtn, menuSelect, m3Range, segmented,
 } from '../core/ui.js';
 import {
-  store, router, COLOR_SCHEMES, resolveAccent, detectBrowserAccent,
+  store, router,
 } from '../core/store.js';
 import library from '../core/library.js';
 import { platform } from '../core/platform.js';
 import sync from '../core/sync.js';
 import { showPreferences } from './preferences.js';
-import { field, settingRow, switchToggle } from './settings-ui.js';
+import { settingRow, switchToggle } from './settings-ui.js';
 import { sections } from './settings-sections.js';
 import { TL_LANGS, TL_SOURCES } from '../core/translate/mt.js';
 
@@ -23,14 +23,11 @@ export const meta = {
   order: 90,
 };
 
-// Colour-scheme preview cards are shared with onboarding — see schemeCard in
-// core/ui.js.
-
 // Android-style preference screens: the settings route is a hub listing the
 // categories; tapping one navigates to '#/settings?s=<id>', a sub-page with a
 // back header and only that category's preferences.
 const SECTIONS = [
-  { id: 'appearance', name: 'Appearance', sub: 'Theme and color scheme', icon: 'palette', build: buildAppearance },
+  { id: 'appearance', name: 'Appearance', sub: 'Theme, layout and density', icon: 'palette', build: buildAppearance },
   { id: 'reader', name: 'Reader', sub: 'Default reading mode, fit and prefetch', icon: 'book', build: buildReader },
   { id: 'downloads', name: 'Downloads', icon: 'download', ...sections.downloads },
   { id: 'content', name: 'Content', sub: 'Adult sources, incognito and search scope', icon: 'eye', build: buildContent },
@@ -166,8 +163,6 @@ function buildAppearance() {
       async (v) => await platform.mutate(() => store.set({ appearance: v })))));
   section.append(settingRow('Cover grid density', 'How many covers fit per row in Library, Sources and Search.',
     segmented([{ value: 'S', label: 'Compact' }, { value: 'M', label: 'Comfort' }, { value: 'L', label: 'Large' }], prefs.gridSize || 'M', async (v) => await platform.mutate(() => store.set({ gridSize: v })))));
-  section.append(settingRow('Dark style', 'Pure black saves OLED power; Soft uses the warm paper surfaces.',
-    segmented([{ value: 'BLACK', label: 'Pure black' }, { value: 'SOFT', label: 'Soft' }], prefs.darkStyle === 'SOFT' ? 'SOFT' : 'BLACK', async (v) => await platform.mutate(() => store.set({ darkStyle: v })))));
   section.append(settingRow('Interface scale', 'Overall size of text and controls.',
     segmented([{ value: 'S', label: 'Small' }, { value: 'M', label: 'Default' }, { value: 'L', label: 'Large' }], ['S', 'L'].includes(prefs.uiScale) ? prefs.uiScale : 'M', async (v) => await platform.mutate(() => store.set({ uiScale: v })))));
   section.append(settingRow('Show titles under covers', null,
@@ -178,40 +173,6 @@ function buildAppearance() {
     switchToggle(prefs.noBlur !== true, async (v) => await platform.mutate(() => store.set({ noBlur: !v })))));
   section.append(settingRow('Reduce motion', 'Minimise page and interface animations.',
     switchToggle(prefs.reduceMotion === true, async (v) => await platform.mutate(() => store.set({ reduceMotion: v })))));
-  const appearance = prefs.appearance === 'LIGHT' ? 'LIGHT' : 'DARK';
-  const cards = el('div', { class: 'scheme-cards' });
-  // Any unknown/legacy stored value (old 'wallpaper'/'auto', raw hex) → default Rose.
-  const knownIds = new Set(COLOR_SCHEMES.map((s) => s.id));
-  const isCustomHex = /^#[0-9a-fA-F]{6}$/.test(prefs.accent);
-  // Custom hex accent → no scheme card is selected.
-  const selectedId = knownIds.has(prefs.accent) ? prefs.accent : (isCustomHex ? null : 'rose');
-  const clearActive = () => { for (const child of Array.from(cards.children)) child.classList.remove('active'); };
-  for (const scheme of COLOR_SCHEMES) {
-    cards.appendChild(schemeCard(scheme, {
-      active: scheme.id === selectedId,
-      appearance,
-      onChoose: async (node) => { await platform.mutate(() => store.set({ accent: scheme.id })); clearActive(); node.classList.add('active'); },
-    }));
-  }
-  section.append(field('Color scheme', cards, 'Rose is the default accent.'));
-
-  // Custom accent — any hex color, overrides the scheme (resolveAccent honours
-  // raw hex values directly).
-  const isCustom = isCustomHex;
-  const picker = el('input', {
-    type: 'color', class: 'accent-picker',
-    value: isCustom ? prefs.accent : resolveAccent(selectedId || 'rose', appearance),
-  });
-  // Re-render the whole Appearance section so the 'Use scheme' revert
-  // affordance appears immediately; store.set re-themes live via resolveAccent
-  // (no full-page reload).
-  const rerender = () => section.replaceWith(buildAppearance());
-  picker.addEventListener('change', async () => { await platform.mutate(() => store.set({ accent: picker.value })); rerender(); });
-  section.append(settingRow('Custom accent', 'Overrides the color scheme with a color you pick.',
-    el('div', { class: 'row', style: { gap: '10px' } },
-      picker,
-      isCustom ? btn('Use scheme', { variant: 'ghost', onClick: async () => { await platform.mutate(() => store.set({ accent: 'rose' })); rerender(); } }) : null,
-    )));
   return section;
 }
 

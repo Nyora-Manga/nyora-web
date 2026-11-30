@@ -1,6 +1,6 @@
 // core/store.js — observable prefs (localStorage-backed) + a hash router.
 //
-//  store  : appearance / accent / reader prefs persisted to 'nyora.prefs',
+//  store  : appearance / reader prefs persisted to 'nyora.prefs',
 //           deep-merged via set(), with subscribe() + applyTheme(); plus
 //           store.source — the current Source object shared across screens.
 //  router : hash router. navigate(name, params) -> '#/name?k=v'; onChange(cb);
@@ -9,46 +9,17 @@
 import { prefDefaults, readPrefs, writePrefs, commitPrefs, readMangaCache, writeMangaCache } from './prefs-storage.js';
 import { resolveInterfaceLayout } from './interface-layout.js';
 
-const WALLPAPER_ACCENT = 'wallpaper';
-const LEGACY_AUTO_ACCENT = 'auto';
-
-// Shared named colour-scheme set (ported from nyora-android). Each scheme carries
-// both a light and a dark primary — the active appearance (LIGHT/DARK) selects
-// which one is used as the Material accent. The `sec` (dark secondary) tone draws
-// the two preview bars on each card. Default = Rose (see DEFAULT_PREFS), the
-// accent of the editorial design system shared with Nyora Anime.
-export const COLOR_SCHEMES = [
-  // Dynamic/wallpaper accent removed on web — browsers rarely expose a usable
-  // OS accent, so it silently did nothing. Rose is the default instead.
-  { id: 'rose', name: 'Rose', light: '#98515E', dark: '#F1CCC6', sec: '#D9C6B5' },
-  { id: 'totoro', name: 'Totoro', light: '#3C6090', dark: '#A6C8FF', sec: '#BCC7DC' },
-  { id: 'miku', name: 'Miku', light: '#00696D', dark: '#6FDDE2', sec: '#A6CECF' },
-  { id: 'asuka', name: 'Asuka', light: '#904A40', dark: '#FFB4A8', sec: '#E7BDB6' },
-  { id: 'mion', name: 'Mion', light: '#3B693A', dark: '#A1D39A', sec: '#EEBF6D' },
-  { id: 'rikka', name: 'Rikka', light: '#68548D', dark: '#D3BBFD', sec: '#CDC2DB' },
-  { id: 'sakura', name: 'Sakura', light: '#8C4A60', dark: '#FFB1C8', sec: '#E3BDC6' },
-  { id: 'mamimi', name: 'Mamimi', light: '#465D91', dark: '#AFC6FF', sec: '#BFC6DC' },
-  { id: 'kanade', name: 'Kanade', light: '#353543', dark: '#FFFFFF', sec: '#DDDCDC' },
-  { id: 'itsuka', name: 'Itsuka', light: '#974800', dark: '#FFBA8F', sec: '#F7B993' },
-  { id: 'yuki', name: 'Yuki', light: '#43474A', dark: '#FFFFFF', sec: '#C6C6C9' },
-];
-
-/** Look up a scheme by id. Unknown/legacy values fall back to the default (Rose). */
-export function schemeById(id) {
-  return COLOR_SCHEMES.find((s) => s.id === id)
-    || COLOR_SCHEMES.find((s) => s.id === 'rose')
-    || COLOR_SCHEMES[0];
-}
-const FALLBACK_ACCENT = '#F1CCC6'; // Matches the CSS default --accent; used when the OS/browser exposes no accent (e.g. most mobile browsers) instead of a stray green.
+// Nyora has one look, the MacLean editorial design with its rose accent, in a
+// dark and a light variant (styles.css). These keys came from older builds'
+// colour-scheme, custom-accent and dark-style options and are dropped on load.
+const RETIRED_PREFS = ['accent', 'colorScheme', 'darkStyle'];
 
 const DEFAULT_PREFS = {
   interfaceLayout: 'AUTO', // 'AUTO' | 'STANDARD' | 'IOS_GLASS'
   appearance: 'DARK', // 'DARK' | 'LIGHT' | 'SYSTEM'
-  accent: 'rose',
   gridSize: 'M',        // cover grid density: 'S' | 'M' | 'L'
   showCardTitles: true, // titles under covers in grids
   reduceMotion: false,  // dampen page/app animations
-  darkStyle: 'SOFT',   // dark theme surfaces: 'BLACK' (pure) | 'SOFT' (M3 grey)
   uiScale: 'M',         // interface scale: 'S' | 'M' | 'L'
   navRail: false,       // desktop sidebar as an icon-only rail
   noBlur: false,        // disable backdrop blur (low-power devices)
@@ -82,55 +53,6 @@ const DEFAULT_PREFS = {
     edgeGestures: true,  // webtoon: wheel/swipe past a boundary rolls chapters
   },
 };
-
-// ---- browser accent detection -----------------------------------------
-
-function rgbToHex(rgb) {
-  const m = /rgba?\(([^)]+)\)/.exec(rgb || '');
-  if (!m) return null;
-  const [r, g, b] = m[1].split(',').map((v) => parseInt(v.trim(), 10));
-  if ([r, g, b].some((n) => Number.isNaN(n))) return null;
-  const h = (n) => n.toString(16).padStart(2, '0');
-  return `#${h(r)}${h(g)}${h(b)}`;
-}
-
-let _browserAccent; // memoized
-export function detectBrowserAccent() {
-  if (_browserAccent !== undefined) return _browserAccent;
-  _browserAccent = null;
-  try {
-    if (window.CSS && CSS.supports && CSS.supports('color', 'AccentColor')) {
-      const probe = document.createElement('span');
-      probe.style.cssText = 'color:AccentColor;position:absolute;opacity:0;pointer-events:none';
-      (document.body || document.documentElement).appendChild(probe);
-      const hex = rgbToHex(getComputedStyle(probe).color);
-      probe.remove();
-      // Some platforms report pure white/black for AccentColor — treat as no signal.
-      if (hex && hex !== '#ffffff' && hex !== '#000000') _browserAccent = hex;
-    }
-  } catch {
-    _browserAccent = null;
-  }
-  return _browserAccent;
-}
-
-/**
- * Resolve the effective accent hex from a pref value, appearance-aware.
- *   - a known scheme id  -> its light/dark primary per `theme`
- *   - 'wallpaper'/'auto' -> the OS/browser accent (single-valued, no L/D split)
- *   - a legacy raw hex   -> returned as-is (backward compatible)
- *   - anything unknown   -> Dynamic/wallpaper fallback
- * `theme` is 'LIGHT' | 'DARK' (defaults to 'DARK').
- */
-export function resolveAccent(pref, theme) {
-  const scheme = COLOR_SCHEMES.find((s) => s.id === pref);
-  if (scheme) return theme === 'LIGHT' ? scheme.light : scheme.dark;
-  // Legacy raw hex saved by an older build — keep honouring it.
-  if (pref && /^#[0-9a-fA-F]{6}$/.test(pref)) return pref;
-  // 'wallpaper' / 'auto' / anything unknown -> default Rose.
-  const rose = COLOR_SCHEMES.find((s) => s.id === 'rose');
-  return rose ? (theme === 'LIGHT' ? rose.light : rose.dark) : FALLBACK_ACCENT;
-}
 
 // ---- deep helpers ------------------------------------------------------
 
@@ -166,11 +88,16 @@ function deepMerge(target, patch) {
 
 deepMerge(DEFAULT_PREFS, prefDefaults);
 
+function withoutRetired(prefs) {
+  for (const key of RETIRED_PREFS) delete prefs[key];
+  return prefs;
+}
+
 function loadPrefs() {
   const base = deepClone(DEFAULT_PREFS);
   const saved = readPrefs();
   if (saved) deepMerge(base, saved);
-  return base;
+  return withoutRetired(base);
 }
 
 // ---- the store ---------------------------------------------------------
@@ -221,9 +148,10 @@ function createStore() {
      *  saved preferences once they are committed. */
     set(patch) {
       if (!patch || typeof patch !== 'object') return store.get();
+      patch = withoutRetired({ ...patch }); // e.g. a settings backup from an older build
       if (commitPrefs) {
         return commitPrefs(patch).then((committed) => {
-          prefs = deepMerge(deepClone(DEFAULT_PREFS), committed);
+          prefs = withoutRetired(deepMerge(deepClone(DEFAULT_PREFS), committed));
           applyTheme();
           notify();
           return store.get();
@@ -265,7 +193,7 @@ function createStore() {
     },
   };
 
-  /** Toggle body/root data-theme + set the --accent CSS variable. */
+  /** Stamp data-theme (DARK | LIGHT) on root/body; styles.css holds both palettes. */
   function applyTheme() {
     const root = document.documentElement;
     root.dataset.uiLayout = resolveInterfaceLayout(prefs.interfaceLayout);
@@ -278,7 +206,6 @@ function createStore() {
     // Cover-grid density + card title visibility + reduced motion.
     const GRID = { S: '124px', M: '158px', L: '196px' };
     root.style.setProperty('--card-min', GRID[prefs.gridSize] || GRID.M);
-    root.classList.toggle('soft-dark', prefs.darkStyle === 'SOFT');
     // Interface scale via zoom (layout-aware, unlike transform).
     root.style.zoom = ({ S: '0.92', L: '1.08' })[prefs.uiScale] || '';
     if (document.body) {
@@ -287,15 +214,6 @@ function createStore() {
       document.body.classList.toggle('nav-rail', prefs.navRail === true);
       document.body.classList.toggle('no-blur', prefs.noBlur === true);
     }
-    const accent = resolveAccent(prefs.accent, theme);
-    root.style.setProperty('--accent', accent);
-    
-    // Text on an accent fill: ink on a pale accent, canvas on a deep one.
-    const rgb = hexToRgb(accent);
-    const brightness = (rgb.r * 299 + rgb.g * 587 + rgb.b * 114) / 1000;
-    const onAccent = brightness > 180 ? '#241C1B' : '#FFFAF4';
-    root.style.setProperty('--on-accent', onAccent);
-
     // theme-color for mobile browser chrome / PWA. <meta> can't use var(), so
     // resolve the concrete value of the --bg token instead of hardcoding a literal.
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -315,13 +233,6 @@ function createStore() {
     } catch { /* older browsers */ }
   }
   return store;
-}
-
-function hexToRgb(hex) {
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  return { r, g, b };
 }
 
 export const store = createStore();
@@ -437,4 +348,4 @@ function createRouter() {
 
 export const router = createRouter();
 
-export default { store, router, applyTheme, COLOR_SCHEMES };
+export default { store, router, applyTheme };

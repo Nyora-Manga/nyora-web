@@ -24,7 +24,7 @@ function controlLayout(node) {
   if (tag === 'textarea') return 'block';
   if (tag === 'input') {
     const t = (node.getAttribute('type') || 'text').toLowerCase();
-    // typed fields want the whole row; toggles/sliders/swatches stay inline.
+    // typed fields want the whole row; toggles and sliders stay inline.
     return ['checkbox', 'radio', 'range', 'color', 'button', 'submit', 'reset', 'file'].includes(t)
       ? 'inline' : 'block';
   }
