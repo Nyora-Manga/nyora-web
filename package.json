@@ -3,7 +3,7 @@
   "version": "2.7.0",
   "private": true,
   "type": "module",
-  "description": "Nyora Web — production build (bundles web/ into dist/ for Cloudflare Pages).",
+  "description": "Nyora Web \u2014 production build (bundles web/ into dist/ for Cloudflare Pages).",
   "scripts": {
     "build": "node build.mjs && node scripts/build-series.mjs",
     "refresh:cloudflare": "node scripts/refresh-cloudflare-sources.mjs",
@@ -19,7 +19,13 @@
     "refresh:series": "node scripts/refresh-series.mjs",
     "test:catalogue": "node tests/series.browser.mjs",
     "test:mobile": "node tests/mobile-ui.browser.mjs",
-    "test:mobile-stability": "node tests/mobile-stability.browser.mjs"
+    "test:mobile-stability": "node tests/mobile-stability.browser.mjs",
+    "test:ios": "node tests/ios-layout.browser.mjs",
+    "dev": "python3 scripts/dev-server.py",
+    "test:translation": "node tests/translation-progress.browser.mjs",
+    "test:lettering": "node tests/translation-lettering.browser.mjs",
+    "test:translation-live": "node tests/translation-live.browser.mjs",
+    "test:speech": "node tests/reader-speech.browser.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.0",

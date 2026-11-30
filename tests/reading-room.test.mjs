@@ -23,7 +23,7 @@ test('the Reading Room presentation is shared; only Settings width and the catal
   assert.match(details, /el\('div', \{ class: 'reading-chapter-searchbar' \}, chapterSearch\)/);
   assert.match(downloads, /el\('details', \{ class: 'dl-storage-actions reading-download-actions' \}/);
   assert.match(discover, /sectionHeader\('Discover', \.\.\.\(platform\.mangaCatalogue \? \[el\('a', \{ class: 'btn btn-ghost', href: '\/manga\/' \}, 'Browse manga catalogue'\)\] : \[\]\)\)/);
-  assert.match(explore, /'aria-label': 'Search source catalog'/);
+  assert.match(explore, /'aria-label': 'Search the source catalogue'/);
 });
 
 test('keyboard activation on a source tile pin pins without also opening the source', () => {

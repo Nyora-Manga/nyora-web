@@ -121,7 +121,7 @@ try {
   await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>document.documentElement.dataset.nyoraPlatform==='mobile');
   assert.equal(await page.locator('.desktop-context').count(),0);assert(await page.locator('#tabbar').isVisible());
   await page.locator('#navToggle').click();assert(await page.locator('#sidebar [data-route="library"] span:not(.icon)').isVisible());
-  await page.setViewportSize({width:1440,height:1000});await page.locator('.desktop-context').waitFor();
+  await page.setViewportSize({width:1440,height:1000});await page.locator('.desktop-context').waitFor({state:'attached'});
   assert.equal(await page.locator('.desktop-main-nav').count(),1);assert.equal(await page.locator('.desktop-context').count(),1);assert(!await page.locator('#tabbar').isVisible());
   await page.setViewportSize({width:390,height:844});
   await goto('details?sid=data%3Afixture0&url=https%3A%2F%2Fexample.org%2Fmanga');

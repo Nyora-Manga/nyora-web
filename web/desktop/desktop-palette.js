@@ -88,7 +88,7 @@ export function mountDesktopCommands({ router, services, files, bridge = globalT
     const command = active.options.find(item => item.command.id === id)?.command;
     if (!command) return;
     void close().then(() => { if (!disposed) return runCommand([command], id); })
-      .catch(error => toast(error.message || 'The action could not be completed.'));
+      .catch(error => toast(error.message || 'That command couldn’t run. Try again.'));
   }
   function renderOptions(state) {
     state.list.replaceChildren(); state.options = [];
@@ -159,7 +159,12 @@ export function mountDesktopCommands({ router, services, files, bridge = globalT
           const enabled = active.options.map((item, index) => item.button.disabled ? -1 : index).filter(index => index >= 0);
           const current = enabled.indexOf(active.selected);
           if (enabled.length) choose(enabled[(current + (event.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length]);
-        } else if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); const selected = active.options[active.selected]; if (selected) execute(selected.command.id); }
+        } else if (event.key === 'Enter') {
+          event.preventDefault(); event.stopPropagation();
+          const selected = active.options[active.selected];
+          if (selected) execute(selected.command.id);
+          else if (active.input.value.trim()) active.remote.click();
+        }
       }
       return;
     }
@@ -169,7 +174,7 @@ export function mountDesktopCommands({ router, services, files, bridge = globalT
     else if (event.key.toLowerCase() === 'f' && !root.querySelector('.modal-backdrop')) { event.preventDefault(); event.stopPropagation(); focusSearch(); }
   }
   const trigger = node('button', 'nav-item desktop-command-trigger'); trigger.type = 'button'; trigger.dataset.desktopCommandTrigger = '';
-  trigger.setAttribute('aria-label', 'Search'); trigger.append(node('span', '', 'Search'), node('kbd', '', modifier+'K')); trigger.onclick = showPalette;
+  trigger.setAttribute('aria-label', 'Search'); trigger.append(node('span', '', 'Search'), node('kbd', '', modifier+'K')); trigger.onclick = () => { trigger.focus({ preventScroll: true }); showPalette(); };
   trigger.setAttribute('aria-haspopup', 'dialog'); trigger.setAttribute('aria-keyshortcuts', mac ? 'Meta+K' : 'Control+K');
   const brand = sidebar.querySelector('.brand'); if (brand) brand.after(trigger); else sidebar.prepend(trigger);
   document.addEventListener('keydown', onKey, true);

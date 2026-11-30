@@ -24,7 +24,7 @@
 
 import {
   el, skeletonCard, errorBox, emptyState,
-  sectionHeader, chip, btn, applyImage,
+  sectionHeader, btn, applyImage,
 } from '../core/ui.js';
 import { router } from '../core/store.js';
 import { platform } from '../core/platform.js';
@@ -297,7 +297,7 @@ async function mbSearchRaw(q, type) {
   const p = new URLSearchParams({ q, content_rating: 'safe', limit: '60' });
   if (type) p.set('type', type);
   const res = await fetch(`${MB_SEARCH}?${p.toString()}`, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`MangaBaka returned HTTP ${res.status}`);
   const json = await res.json();
   return (Array.isArray(json && json.data) ? json.data : []).filter(mbUsable);
 }
@@ -358,14 +358,14 @@ function heroCard(item) {
     coverWrap.appendChild(img);
   }
 
-  const chips = [];
-  if (score != null) chips.push(chip(`${score}%`, { class: 'status-completed' }));
-  for (const g of genres) chips.push(chip(g));
+  const metaBits = [];
+  if (score != null) metaBits.push(`Rated ${score}%`);
+  metaBits.push(...genres);
 
   const info = el('div', { class: 'discover-hero-info' },
     el('div', { class: 'discover-hero-eyebrow' }, 'Trending'),
     el('h1', { class: 'discover-hero-title', title }, title),
-    chips.length ? el('div', { class: 'chips' }, ...chips) : null,
+    metaBits.length ? el('p', { class: 'discover-hero-meta' }, metaBits.join(' · ')) : null,
     el('div', { class: 'discover-hero-actions' },
       btn('Read', { variant: 'accent', icon: 'play', onClick: () => openEntry(item) }),
     ),
@@ -460,16 +460,11 @@ function fillRail(track, items) {
 function railCard(item) {
   const title = anilistTitle(item);
   const cover = (item.coverImage && (item.coverImage.large || item.coverImage.extraLarge)) || '';
-  const genre = Array.isArray(item.genres) && item.genres.length ? item.genres[0] : null;
-
   const coverWrap = el('div', { class: 'cover' });
   if (cover) {
     const img = el('img', { loading: 'lazy', decoding: 'async', alt: title });
     applyImage(img, cover, undefined, () => { img.style.display = 'none'; });
     coverWrap.appendChild(img);
-  }
-  if (genre) {
-    coverWrap.appendChild(el('div', { class: 'chips cover-chips' }, chip(genre)));
   }
 
   const node = el('md-elevated-card', { class: 'card discover-rail-card', role: 'button', tabindex: '0' },

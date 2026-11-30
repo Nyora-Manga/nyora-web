@@ -70,7 +70,7 @@ export function populatePreferencesCard(card, opts = {}) {
     const nsfwRow = el('div', { class: 'wlc-pref-row' },
       el('div', { class: 'wlc-pref-row-main' },
         el('div', { class: 'wlc-pref-row-title' }, 'Show 18+ sources'),
-        el('div', { class: 'wlc-pref-row-sub' }, 'Include adult-only sources in Explore & search.')),
+        el('div', { class: 'wlc-pref-row-sub' }, 'Include adult-only sources in Sources and Search.')),
       el('label', { class: 'switch' }, nsfwInput, el('span', { class: 'slider' })),
     );
 
@@ -141,7 +141,7 @@ export function populatePreferencesCard(card, opts = {}) {
       const effective = theme === 'SYSTEM'
         ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'LIGHT' : 'DARK')
         : theme;
-      const current = COLOR_SCHEMES.some((s) => s.id === store.get().accent) ? store.get().accent : 'sakura';
+      const current = COLOR_SCHEMES.some((s) => s.id === store.get().accent) ? store.get().accent : 'rose';
       swatches.replaceChildren(...COLOR_SCHEMES.map((s) => schemeCard(s, {
         active: s.id === current,
         appearance: effective,
@@ -195,13 +195,7 @@ export function showPreferences(opts = {}) {
   const card = el('div', { class: 'wlc-prefs' });
   const overlay = el('div', {
     class: 'wlc wlc-prefs-only', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Preferences',
-  },
-    el('div', { class: 'wlc-sky', 'aria-hidden': 'true' },
-      el('span', { class: 'wlc-glow wlc-glow-1' }),
-      el('span', { class: 'wlc-glow wlc-glow-2' }),
-      el('span', { class: 'wlc-vignette' })),
-    el('div', { class: 'wlc-prefs-stage' }, card),
-  );
+  }, el('div', { class: 'wlc-prefs-stage' }, card));
   document.documentElement.classList.add('wlc-open');
   document.body.appendChild(overlay);
   const onKey = (e) => { if (e.key === 'Escape') close(); };

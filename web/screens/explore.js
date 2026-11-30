@@ -20,7 +20,7 @@ import { api } from '../core/api.js';
 import {
   el, $, proxyImage, toast, spinner, skeletonCard, icon, btn, iconBtn, chip,
   sectionHeader, emptyState, errorBox, card, modal, segmented, langLabel,
-  languageOptions, menuSelect,
+  languageOptions, menuSelect, confirmDialog,
 } from '../core/ui.js';
 import { store, router } from '../core/store.js';
 import { platform } from '../core/platform.js';
@@ -213,15 +213,15 @@ export function render(view, params) {
       paintSources();
     }});
     pinned.setAttribute('aria-pressed', String(!!state.pinnedOnly));
-    wrap.append(sectionHeader('Sources', btn('Source catalog', {variant:'ghost', onClick:openExtensions})),
-      el('p', {class:'reading-room-intro'}, 'Find a source, then explore its collection. Pin your favourites to keep them close.'),
+    wrap.append(sectionHeader('Sources', btn('Source catalogue', {variant:'ghost', onClick:openExtensions})),
+      el('p', {class:'reading-room-intro'}, 'Find a source, then browse its titles. Pin your favourites to keep them close.'),
       el('div', {class:'reading-source-toolbar'}, search, langCount>1?langSel:null, pinned), count, body);
     function paintSources() {
       body.replaceChildren();
       count.textContent='';
       if(state.sourcesLoading){body.append(el('div',{class:'center',style:{padding:'32px 0'}},spinner()));return;}
       if(state.sourcesError){body.append(errorBox(state.sourcesError),btn('Retry',{variant:'ghost',onClick:()=>loadSources()}));return;}
-      if(!installedVisible().length){body.append(emptyState('No sources installed yet.','compass'),btn('Open catalog',{variant:'accent',onClick:openExtensions}));return;}
+      if(!installedVisible().length){body.append(emptyState('No sources installed yet.','compass'),btn('Open the catalogue',{variant:'accent',onClick:openExtensions}));return;}
       const shown=filteredSources().filter(source=>!state.pinnedOnly || source.isPinned);
       count.textContent=shown.length+' source'+(shown.length===1?'':'s');
       if(!shown.length){body.append(emptyState('No sources match these filters. Try another name or language.','compass'));return;}
@@ -304,7 +304,7 @@ export function render(view, params) {
     },
       el('div', { class: 'thumb manage-thumb' }, icon('download')),
       el('div', { class: 'row-main' },
-        el('div', { class: 'name' }, 'Manage extensions'),
+        el('div', { class: 'name' }, 'Source catalogue'),
         el('div', { class: 'sub' }, 'Install or remove sources'),
       ),
       el('div', { class: 'row-actions' }, icon('chevron')),
@@ -329,7 +329,7 @@ export function render(view, params) {
     if (!matched.length) {
       const msg = installedVisible().length
         ? 'No sources match that filter.'
-        : 'No sources installed — open Manage extensions.';
+        : 'No sources installed — Open the source catalogue.';
       body.appendChild(emptyState(msg, 'compass'));
       return;
     }
@@ -382,12 +382,12 @@ export function render(view, params) {
   function openExtensions() {
     const listWrap = el('div', { class: 'list ext-list' });
     const searchInput = el('input', {
-      class: 'field ext-search', type: 'search', placeholder: 'Search sources…', 'aria-label': 'Search source catalog',
+      class: 'field ext-search', type: 'search', placeholder: 'Search sources…', 'aria-label': 'Search the source catalogue',
     });
     let catLang = 'all';
     let langSelect = null; // menuSelect trigger, mounted in the toolbar once ≥2 languages are known
     const toolbar = el('div', { class: 'ext-toolbar' }, searchInput);
-    modal({ title: 'Source catalog', body: el('div', { class: 'ext-sheet' }, toolbar, listWrap) });
+    modal({ title: 'Source catalogue', body: el('div', { class: 'ext-sheet' }, toolbar, listWrap) });
 
     let entries = [];
     let extToken = 0;
@@ -423,7 +423,7 @@ export function render(view, params) {
         ...opts.map((o) => ({ value: o.code || '', label: `${o.label} (${o.count})` })),
       ];
       const sel = menuSelect(items, catLang, (v) => { catLang = v; renderExt(); },
-        { label: 'Filter extensions by language' });
+        { label: 'Filter the catalogue by language' });
       sel.classList.add('lang-select', 'ext-lang');
       if (langSelect) langSelect.remove();
       // Only reveal the trigger once there's more than one language to pick from.
@@ -440,7 +440,7 @@ export function render(view, params) {
         ((e.name || '').toLowerCase().includes(q) || (e.lang || '').toLowerCase().includes(q)));
       if (!filtered.length) {
         listWrap.appendChild(emptyState(
-          entries.length ? 'No extensions match that search.' : 'No extensions available.', 'download'));
+          entries.length ? 'No sources match that search.' : 'The catalogue is empty right now.', 'download'));
         return;
       }
       for (const e of filtered) {
@@ -454,6 +454,7 @@ export function render(view, params) {
         class: 'btn-sm',
         icon: e.isInstalled ? 'uninstall' : 'install',
         onClick: async () => {
+          if (e.isInstalled && !(await confirmDialog(`Remove ${e.name || 'this source'} from your sources? You can add it back from the catalogue any time.`, { title: 'Remove source', confirmLabel: 'Remove source', danger: true }))) return;
           installBtn.disabled = true;
           try {
             if (e.isInstalled) await api.uninstallSource(e.id);
@@ -469,7 +470,7 @@ export function render(view, params) {
       });
       return el('div', { class: 'row-item ext-row' + (e.isBroken ? ' broken' : '') },
         el('div', { class: 'row-main' },
-          el('div', { class: 'name' }, e.name || 'Extension'),
+          el('div', { class: 'name' }, e.name || 'Source'),
           el('div', { class: 'sub' }, e.isBroken ? 'Currently unavailable' : langLabel(e)),
         ),
         el('div', { class: 'row-actions' },
@@ -573,7 +574,7 @@ export function render(view, params) {
     }, ...pillKids);
 
     return el('div', { class: 'browse-head' },
-      iconBtn('back', backToLanding, 'Back to Explore'),
+      iconBtn('back', backToLanding, 'Back to Sources'),
       pill,
       el('div', { class: 'browse-head-actions' },
         segmented(
@@ -643,7 +644,7 @@ export function render(view, params) {
 
     // loaded, no error, 0 entries -> empty + Retry.
     if (!state.browseLoading && !state.entries.length) {
-      body.appendChild(emptyState('No titles here — try Latest or another source.'));
+      body.appendChild(emptyState('No titles here — Try Latest or another source.'));
       body.appendChild(el('div', { class: 'center', style: { padding: '8px 0 0' } },
         btn('Retry', { variant: 'ghost', icon: 'refresh', onClick: () => loadBrowse(1, true) })));
       return;

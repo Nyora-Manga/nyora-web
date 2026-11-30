@@ -1,3 +1,5 @@
+import { analyseLettering } from './lettering.js';
+
 // core/translate/tl-worker.js — the on-device vision half of the in-image
 // translator. Runs OFF the main thread as a module worker and entirely in the
 // browser: no Nyora server is involved at any point.
@@ -193,7 +195,7 @@ async function createSession(buf, preferGpu) {
 }
 
 async function init() {
-  post({ type: 'progress', label: 'Loading AI runtime', pct: 0 });
+  post({ type: 'progress', stage: 'loading', label: 'Loading translation runtime…' });
   ort = await import(ORT_URL);
   ort.env.wasm.wasmPaths = ORT_WASM_PATH;
   // Force single-threaded wasm. The threaded ORT build spins up when the page is
@@ -222,9 +224,8 @@ async function loadMangaOcr() {
   // the WebGPU EP silently miscomputes.
   const encoder = await createSession(await fetchWithProgress(MANGA_OCR_ENCODER_URL, 'Japanese OCR model (1/2)', 87_000_000), false);
   const decoder = await createSession(await fetchWithProgress(MANGA_OCR_DECODER_URL, 'Japanese OCR model (2/2)', 30_000_000), false);
-  const vres = await fetch(MANGA_OCR_VOCAB_URL);
-  if (!vres.ok) throw new Error('vocab download failed');
-  const vocab = (await vres.text()).split('\n').map((s) => s.replace(/\r$/, ''));
+  const vocabBytes = await fetchWithProgress(MANGA_OCR_VOCAB_URL, 'Japanese vocabulary');
+  const vocab = new TextDecoder().decode(vocabBytes).split('\n').map((s) => s.replace(/\r$/, ''));
   return { kind: 'manga', encoder, decoder, vocab };
 }
 
@@ -239,9 +240,8 @@ async function loadPaddle(key) {
     lineDetP,
     fetchWithProgress(cfg.model, cfg.label, cfg.size).then((buf) => createSession(buf, true)),
   ]);
-  const dres = await fetch(cfg.dict);
-  if (!dres.ok) throw new Error('OCR dict download failed');
-  const dict = (await dres.text()).split('\n').map((s) => s.replace(/\r$/, ''));
+  const dictBytes = await fetchWithProgress(cfg.dict, 'OCR vocabulary');
+  const dict = new TextDecoder().decode(dictBytes).split('\n').map((s) => s.replace(/\r$/, ''));
   if (dict.length && dict[dict.length - 1] === '') dict.pop();
   const table = ['', ...dict, ' ']; // CTC: blank + dict + space (use_space_char)
   return { kind: 'paddle', rec, lineDet, table };
@@ -260,34 +260,80 @@ async function loadPaddle(key) {
 // mirror's own SHA256SUMS records the upstream digests if a copy ever needs
 // checking by hand.
 
-async function fetchWithProgress(url, label, sizeHint) {
-  const cache = await caches.open(MODEL_CACHE).catch(() => null);
+async function fetchWithProgress(url, label, sizeHint = 0) {
+  let cache = null;
+  try { if (typeof caches !== 'undefined') cache = await caches.open(MODEL_CACHE); } catch { /* storage unavailable */ }
   if (cache) {
     const hit = await cache.match(url).catch(() => null);
     if (hit) {
-      return await hit.arrayBuffer();
+      try {
+        const buf = await hit.arrayBuffer();
+        const expected = Number(hit.headers.get('content-length'));
+        if (buf.byteLength && (!expected || expected === buf.byteLength)) {
+          post({ type: 'progress', stage: 'loading', label: `Loading ${label}…` });
+          return buf;
+        }
+      } catch { /* Re-download an unreadable cache entry. */ }
+      await cache.delete(url).catch(() => {});
     }
   }
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${label} download failed (${res.status})`);
-  const total = Number(res.headers.get('content-length')) || sizeHint || 0;
-  const reader = res.body.getReader();
-  const chunks = [];
-  let got = 0;
-  let lastPct = -1;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    got += value.length;
-    const pct = total ? Math.min(100, Math.round((got / total) * 100)) : 0;
-    if (pct !== lastPct) { lastPct = pct; post({ type: 'progress', label: `Downloading ${label}`, pct }); }
-  }
-  const blob = new Blob(chunks);
-  chunks.length = 0;
-  const buf = await blob.arrayBuffer();
-  if (cache) await cache.put(url, new Response(blob)).catch(() => { /* best-effort */ });
-  return buf;
+  const controller = new AbortController();
+  let stalled = false, timer;
+  const armTimeout = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { stalled = true; controller.abort(); }, 60_000);
+  };
+  const report = (loaded, total, pct) => post({
+    type: 'progress', stage: 'download', label: `Downloading ${label}`, loaded, total, pct,
+  });
+  report(0, sizeHint, sizeHint ? 0 : null);
+  armTimeout();
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) throw new Error(`${label} download failed (${res.status})`);
+    const length = Number(res.headers.get('content-length')) || 0;
+    const encoded = res.headers.get('content-encoding');
+    // CORS exposes Content-Length but can hide Content-Encoding. Fetch returns
+    // decoded bytes, so a compressed GitHub response can have a different size
+    // without being incomplete. Use the estimate until that stream finishes.
+    const expected = res.type === 'cors' || (encoded && encoded !== 'identity') ? 0 : length;
+    const total = expected || sizeHint;
+    const chunks = [];
+    let got = 0, lastPct = -1;
+    if (res.body) {
+      const reader = res.body.getReader();
+      try {
+        for (;;) {
+          armTimeout();
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          got += value.byteLength;
+          // Size hints are estimates; reserve 100% for a complete response.
+          const pct = total ? Math.min(99, Math.floor(got / total * 100)) : null;
+          if (pct !== lastPct || pct == null) { lastPct = pct; report(got, total, pct); }
+        }
+      } finally { reader.releaseLock(); }
+    } else {
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      chunks.push(bytes); got = bytes.byteLength;
+    }
+    clearTimeout(timer);
+    if (!got || (expected && expected !== got)) throw new Error(`${label} download was incomplete. Enable translation to retry.`);
+    const blob = new Blob(chunks);
+    chunks.length = 0;
+    report(got, got, 100);
+    const buf = await blob.arrayBuffer();
+    if (cache) {
+      await cache.put(url, new Response(blob, { headers: { 'Content-Length': String(got) } }))
+        .catch(() => { /* Inference can continue if device storage is full. */ });
+    }
+    post({ type: 'progress', stage: 'loading', label: `Loading ${label}…` });
+    return buf;
+  } catch (error) {
+    if (stalled) throw new Error(`${label} download stalled. Check your connection and enable translation to retry.`);
+    throw error;
+  } finally { clearTimeout(timer); }
 }
 
 // ---- detection -----------------------------------------------------------
@@ -814,6 +860,7 @@ async function handlePage(id, bitmap, lang, bubbleLayout) {
       throw new Error('This page is too large for on-device translation. The original is still available.');
     }
     const eng = await ensureEngine(lang);
+    post({ type: 'progress', stage: 'detect', label: 'Finding text…' });
     src = new OffscreenCanvas(W, H);
     const sctx = src.getContext('2d', { willReadFrequently: true });
     sctx.drawImage(bitmap, 0, 0);
@@ -925,6 +972,19 @@ async function handlePage(id, bitmap, lang, bubbleLayout) {
         tick();
         if (text && !junk.test(text) && !isWatermark(text) && !isGarbled(text)) blocks.push({ ...r, text });
       }
+    }
+    if (blocks.length) post({ type: 'progress', stage: 'style', label: 'Matching lettering…' });
+    for (const block of blocks) {
+      let preview;
+      try {
+        const scale = Math.min(1, 320 / Math.max(block.w, block.h));
+        preview = new OffscreenCanvas(Math.max(1, Math.round(block.w * scale)), Math.max(1, Math.round(block.h * scale)));
+        const context = preview.getContext('2d', { willReadFrequently: true });
+        context.drawImage(src, block.x, block.y, block.w, block.h, 0, 0, preview.width, preview.height);
+        const appearance = analyseLettering(context.getImageData(0, 0, preview.width, preview.height), lang);
+        if (appearance) block.appearance = appearance;
+      } catch { /* Optional appearance estimates must never interrupt translation. */ }
+      finally { releaseCanvas(preview); }
     }
     post({ type: 'page-result', id, blocks: bubbleLayout ? addBubbleLayouts(sctx, blocks, W, H, rects) : blocks });
   } finally {

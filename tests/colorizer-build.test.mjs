@@ -29,11 +29,12 @@ test('AI worker updates version their requests and update the app and service wo
       'web/core/colorize/model.js': 'export const colorizeModelCached=async()=>true,loadColorizeModel=async()=>{};',
       'web/core/translate/tl-worker.js': 'self.onmessage=()=>{};',
       'web/vendor/ort/ort.min.mjs': '// Build prerequisite; inference is not run by this test.',
-      'web/index.html': '<script src="/boot/migrate.js"></script><script src="/boot/theme.js"></script><script src="/app.js?v=old"></script><link href="/styles.css?v=old">',
+      'web/index.html': '<script src="/boot/migrate.js"></script><script src="/boot/theme.js"></script><script src="/app.js?v=old"></script><link href="/styles.css?v=old"><link href="/ios.css?v=old">',
       'web/styles.css': 'body{}',
       'web/_check.html': 'private debug page',
       'web/sitemap.xml': '<url><lastmod>2000-01-01</lastmod></url>',
       'web/desktop.css': 'body{}',
+      'web/ios.css': 'body{}',
       'web/sw.js': "const VERSION = 'old';",
     };
     for (const [path, content] of Object.entries(files)) await writeFile(join(dir, path), content);
@@ -65,6 +66,12 @@ test('AI worker updates version their requests and update the app and service wo
     const afterBoot = await readFile(join(dir, 'dist/index.html'), 'utf8');
     assert.notEqual(afterBoot.match(/theme.js\?v=([a-f0-9]+)/)[1], beforeBoot.match(/theme.js\?v=([a-f0-9]+)/)[1], 'Standalone startup scripts must bust the browser cache');
     assert.notEqual(afterBoot.match(/app.js\?v=([a-f0-9]+)/)[1], beforeBoot.match(/app.js\?v=([a-f0-9]+)/)[1], 'Boot-only updates must version the shell');
+    const beforeGlassSW = await readFile(join(dir, 'dist/sw.js'), 'utf8');
+    await writeFile(join(dir, 'web/ios.css'), 'html[data-ui-layout="IOS_GLASS"] { --radius: 28px; }');
+    await exec(process.execPath, ['build.mjs'], { cwd: dir, env:{...process.env,NYORA_RELEASE_DATE:'2026-10-10'} });
+    const afterGlass = await readFile(join(dir, 'dist/index.html'), 'utf8');
+    assert.notEqual(afterGlass.match(/ios.css\?v=([a-f0-9]+)/)[1], afterBoot.match(/ios.css\?v=([a-f0-9]+)/)[1], 'iOS stylesheet changes must bust the browser cache');
+    assert.notEqual(await readFile(join(dir, 'dist/sw.js'), 'utf8'), beforeGlassSW, 'iOS stylesheet changes must refresh installed app caches');
     assert.equal(await readFile(join(dir, 'dist/boot/migrate.js'), 'utf8'), '/* migration */');
     assert.match(builds[1].app, /\/core\/colorize\/worker\.js\?v=[a-f0-9]+/);
   } finally { await rm(dir, { recursive: true, force: true }); }

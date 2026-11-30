@@ -31,22 +31,6 @@ function markOnboarded() {
   try { localStorage.setItem(ONBOARD_KEY, '1'); } catch { /* private mode */ }
 }
 
-// Build a layer of randomised raindrops. Cheap (transform-only animation).
-function rainLayer(count, cls) {
-  const layer = el('div', { class: `wlc-rain ${cls}`, 'aria-hidden': 'true' });
-  let html = '';
-  for (let i = 0; i < count; i++) {
-    const left = (Math.random() * 100).toFixed(2);
-    const dur = (0.45 + Math.random() * 0.7).toFixed(2);
-    const delay = (Math.random() * 7).toFixed(2);
-    const h = Math.round(46 + Math.random() * 92);
-    const op = (0.08 + Math.random() * 0.34).toFixed(2);
-    html += `<span class="wlc-drop" style="left:${left}%;height:${h}px;opacity:${op};animation-duration:${dur}s;animation-delay:-${delay}s"></span>`;
-  }
-  layer.innerHTML = html;
-  return layer;
-}
-
 /** Mount the welcome overlay. Calls `onDone()` once the user proceeds. */
 export function showWelcome(onDone) {
   const finish = () => {
@@ -165,13 +149,7 @@ export function showWelcome(onDone) {
     el('div', { class: 'wlc-brand' },
       logo,
       el('span', { class: 'wlc-wordmark' }, 'NYORA')),
-    el('div', { class: 'wlc-eyebrow' },
-      el('span', { class: 'wlc-eyebrow-jp' }, '破壊'),
-      'Manga, anywhere the night takes you'),
-    el('h1', { class: 'wlc-title' },
-      'Read like the ',
-      el('em', null, 'world'),
-      ' can wait.'),
+    el('h1', { class: 'wlc-title' }, 'Read like the world can wait.'),
     el('p', { class: 'wlc-sub' },
       'Nyora pulls hundreds of sources into one quiet shelf and remembers exactly where you stopped — on your phone, your tablet, your desk. Sign in to sync and back it up, or just start reading.'),
     el('ul', { class: 'wlc-features' },
@@ -204,23 +182,7 @@ export function showWelcome(onDone) {
 
   const stage = el('div', { class: 'wlc-inner' }, hero, auth);
 
-  // Phones get a much lighter scene — far fewer raindrops, and (via CSS) no
-  // backdrop blur / lightning — so the welcome doesn't lag low-power GPUs.
-  const small = typeof matchMedia === 'function' && matchMedia('(max-width: 900px)').matches;
-
-  const overlay = el('div', { class: 'wlc', role: 'dialog', 'aria-label': 'Welcome to Nyora', 'aria-modal': 'true' },
-    el('div', { class: 'wlc-sky', 'aria-hidden': 'true' },
-      el('span', { class: 'wlc-glow wlc-glow-1' }),
-      el('span', { class: 'wlc-glow wlc-glow-2' }),
-      el('span', { class: 'wlc-mist' }),
-      rainLayer(small ? 0 : 34, 'is-back'),
-      rainLayer(small ? 7 : 54, 'is-front'),
-      el('span', { class: 'wlc-flash' }),
-      el('span', { class: 'wlc-horizon' }),
-      el('span', { class: 'wlc-vignette' }),
-    ),
-    stage,
-  );
+  const overlay = el('div', { class: 'wlc', role: 'dialog', 'aria-label': 'Welcome to Nyora', 'aria-modal': 'true' }, stage);
 
   document.documentElement.classList.add('wlc-open');
   document.body.appendChild(overlay);
@@ -245,7 +207,7 @@ export function showWelcome(onDone) {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (gsap && !reduce) {
       const items = overlay.querySelectorAll(
-        '.wlc-brand, .wlc-eyebrow, .wlc-title, .wlc-sub, .wlc-features, .wlc-community, .wlc-auth',
+        '.wlc-brand, .wlc-title, .wlc-sub, .wlc-features, .wlc-community, .wlc-auth',
       );
       gsap.fromTo(items,
         { y: 26, autoAlpha: 0 },

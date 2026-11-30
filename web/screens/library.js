@@ -462,7 +462,7 @@ export function render(view, params) {
   }
 
   function deleteCategory(cat) {
-    confirmDialog(`Delete the collection “${cat.title}”? Favourites in it are kept.`).then(async (ok) => {
+    confirmDialog(`Delete the collection “${cat.title}”? The titles in it stay in your library.`, { title: 'Delete collection', confirmLabel: 'Delete collection', danger: true }).then(async (ok) => {
       if (!ok) return;
       try { await platform.mutate(() => library.deleteCategory(cat.id)); toast('Deleted'); reloadCategories(); }
       catch (e) { toast('Failed: ' + e.message); }

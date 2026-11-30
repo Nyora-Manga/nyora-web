@@ -48,7 +48,7 @@ test('Settings AI refinement wording falls back to the browser text', async () =
 
 test('focus outlines keep the control shape', async () => {
   const css = await read('styles.css');
-  assert.match(css, /^:focus-visible \{ outline: 2px solid var\(--accent\); outline-offset: 2px; \}$/m);
+  assert.match(css, /^:focus-visible \{ outline: 1px solid var\(--accent\); outline-offset: 2px; \}$/m);
 });
 
 test('translation pages ask for bubble layout only when the host letters it', async () => {

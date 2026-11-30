@@ -8,8 +8,8 @@
        origins (localStorage doesn't cross origins on its own). One-shot. -->
   <script src="/boot/migrate.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5" />
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#060810" />
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f5f9" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161112" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F7F0E9" />
   <meta name="color-scheme" content="dark light" />
   <meta name="google-site-verification" content="JqAo1m0kxQ6qz6MoH42zD9ASWl0jcmEAL_dcAVI5LwQ" />
 
@@ -67,7 +67,7 @@
       "browserRequirements": "Requires JavaScript. Requires a modern web browser.",
       "image": "https://web.nyora.xyz/og.png?v=3",
       "screenshot": "https://web.nyora.xyz/og.png?v=3",
-      "softwareVersion": "2.2.0",
+      "softwareVersion": "2.7.0",
       "inLanguage": "en",
       "isAccessibleForFree": true,
       "featureList": [
@@ -123,15 +123,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Nyora" />
   <meta name="application-name" content="Nyora" />
-  <meta name="msapplication-TileColor" content="#000000" />
+  <meta name="msapplication-TileColor" content="#161112" />
   <meta name="msapplication-tap-highlight" content="no" />
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- Plus Jakarta Sans (expressive display) + Inter (crisp body/UI) — the Material 3 Expressive face. -->
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;450;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=42" />
-  <link rel="stylesheet" href="/desktop.css?v=1" />
+  <!-- Type is the system's own: Charter for titles, the system sans for text,
+       the system mono for labels. No webfonts to fetch. -->
+  <link rel="stylesheet" href="/styles.css?v=43" />
+  <link rel="stylesheet" href="/desktop.css?v=2" />
+  <link rel="stylesheet" href="/ios.css?v=1" />
 
   <!-- Theme preflight: resolve the saved (or system) theme and stamp it on
        <html> BEFORE first paint, so the app and splash never flash the wrong
@@ -143,39 +142,40 @@
   <style>
     #splash {
       position: fixed; inset: 0; z-index: 2147483000;
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px;
-      background: radial-gradient(125% 90% at 50% 36%, #17171d 0%, #0a0a0d 58%, #050506 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+      background: #161112;
       opacity: 1; transition: opacity .5s ease;
     }
-    html[data-theme="LIGHT"] #splash {
-      background: radial-gradient(125% 90% at 50% 36%, #ffffff 0%, #f2f0f3 60%, #eae8ec 100%);
-    }
+    html[data-theme="LIGHT"] #splash { background: #F7F0E9; }
     #splash.splash-hide { opacity: 0; pointer-events: none; }
+    #splash .splash-note { margin: 18px 0 0; font: 13px/1.5 system-ui, sans-serif; color: #BAA9A4; }
+    #splash .splash-note a { color: #F1CCC6; }
+    html[data-theme="LIGHT"] #splash .splash-note { color: #74635E; }
+    html[data-theme="LIGHT"] #splash .splash-note a { color: #98515E; }
     #splash .splash-logo {
-      width: 78px; height: 78px; border-radius: 22px;
-      box-shadow: 0 14px 44px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.06);
+      width: 72px; height: 72px; border-radius: 18px; display: block;
       animation: splash-pop .6s cubic-bezier(.2,.8,.2,1) both;
     }
     #splash .splash-word {
-      font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-weight: 800;
-      font-size: 21px; letter-spacing: .36em; padding-left: .36em; color: #f4f4f6;
+      font-family: Charter, "Iowan Old Style", Georgia, "Times New Roman", serif; font-weight: 400;
+      font-size: 34px; letter-spacing: 0; line-height: 1; color: #F5ECE6;
       animation: splash-fade .7s ease .12s both;
     }
-    html[data-theme="LIGHT"] #splash .splash-word { color: #16161a; }
+    #splash .splash-word::after { content: "."; color: #F1CCC6; }
+    html[data-theme="LIGHT"] #splash .splash-word { color: #241C1B; }
+    html[data-theme="LIGHT"] #splash .splash-word::after { color: #98515E; }
     #splash .splash-bar {
-      width: 128px; height: 3px; border-radius: 99px; overflow: hidden; position: relative;
-      background: rgba(255,255,255,.13);
+      width: 120px; height: 2px; overflow: hidden; position: relative;
+      background: #362B2C;
     }
-    html[data-theme="LIGHT"] #splash .splash-bar { background: rgba(0,0,0,.10); }
+    html[data-theme="LIGHT"] #splash .splash-bar { background: #E7D8D0; }
     #splash .splash-bar::before {
-      content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 42%; border-radius: 99px;
-      background: linear-gradient(90deg, transparent, rgba(255,255,255,.9), transparent);
+      content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 42%;
+      background: #BAA9A4;
       animation: splash-slide 1.15s ease-in-out infinite;
     }
-    html[data-theme="LIGHT"] #splash .splash-bar::before {
-      background: linear-gradient(90deg, transparent, rgba(0,0,0,.55), transparent);
-    }
-    @keyframes splash-pop { from { opacity: 0; transform: scale(.82); } to { opacity: 1; transform: none; } }
+    html[data-theme="LIGHT"] #splash .splash-bar::before { background: #74635E; }
+    @keyframes splash-pop { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: none; } }
     @keyframes splash-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     @keyframes splash-slide { 0% { transform: translateX(-130%); } 100% { transform: translateX(365%); } }
     @media (prefers-reduced-motion: reduce) {
@@ -186,10 +186,24 @@
   </head>
   <body>
   <div id="splash" role="status" aria-label="Loading Nyora">
-    <img class="splash-logo" src="/icon.png" alt="" />
-    <div class="splash-word">NYORA</div>
+    <img class="splash-logo" src="/icon.png" alt="" width="72" height="72" />
+    <div class="splash-word">nyora</div>
     <div class="splash-bar"></div>
   </div>
+  <script>
+    // app.js owns the normal fade-out. If the module never runs (failed load,
+    // blocked script), say so instead of leaving a silent splash up forever.
+    setTimeout(function () {
+      var s = document.getElementById('splash');
+      if (!s || s.classList.contains('splash-hide')) return;
+      var bar = s.querySelector('.splash-bar'); if (bar) bar.remove();
+      var p = document.createElement('p'); p.className = 'splash-note';
+      p.appendChild(document.createTextNode('Nyora is taking longer than usual to start. '));
+      var a = document.createElement('a'); a.href = location.href; a.textContent = 'Reload';
+      a.onclick = function (e) { e.preventDefault(); location.reload(); };
+      p.appendChild(a); s.appendChild(p);
+    }, 10000);
+  </script>
   <aside class="sidebar" id="sidebar"></aside>
   <div class="main">
     <header class="topbar" id="topbar">
@@ -216,7 +230,6 @@
   <h2>An installable, offline-capable PWA</h2>
   <p>Install Nyora as a PWA for an app-like, offline-capable experience, or just use it in the browser. Nyora is cross-platform — also available on Android, Windows, macOS, Linux and iOS.</p>
   <ul>
-    <li>Read manga online free, with no install</li>
     <li>Installable PWA with an offline-capable app shell</li>
     <li>Hundreds of sources parsed client-side</li>
     <li>Standard &amp; webtoon reader — LTR, RTL and vertical</li>

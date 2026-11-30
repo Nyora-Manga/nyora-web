@@ -19,7 +19,7 @@
 
 import {
   el, skeletonCard, errorBox, emptyState,
-  sectionHeader, chip, icon, btn,
+  sectionHeader, icon, btn,
 } from '../core/ui.js';
 import { router } from '../core/store.js';
 import { platform } from '../core/platform.js';
@@ -27,7 +27,7 @@ import { platform } from '../core/platform.js';
 export const meta = {
   // Not a nav destination anymore — Discover (discover.js, AniList + MangaBaka fallback)
   // is the single Discover. This screen only serves the "Show all" drill-down grid.
-  title: 'Popular',
+  title: 'Popular now',
   nav: false,
   icon: 'trending',
   order: 5,
@@ -91,7 +91,7 @@ async function load(section) {
     if (token !== renderToken) return;
     section.replaceChildren(
       sectionHeader('Popular now', icon('trending')),
-      errorBox(`Couldn't reach MangaBaka: ${err.message || err}`),
+      errorBox(`Couldn't load popular titles: ${err.message || err}`),
       el('div', { class: 'center', style: { marginTop: '14px' } },
         btn('Retry', { variant: 'ghost', icon: 'refresh', onClick: () => load(section) }),
       ),
@@ -104,7 +104,7 @@ async function load(section) {
   if (!media.length) {
     section.replaceChildren(
       sectionHeader('Popular now', icon('trending')),
-      emptyState('MangaBaka has nothing to show right now — check back soon.'),
+      emptyState('MangaBaka has nothing to show right now — Check back soon.'),
       el('div', { class: 'center', style: { marginTop: '14px' } },
         btn('Retry', { variant: 'ghost', icon: 'refresh', onClick: () => load(section) }),
       ),
@@ -124,7 +124,7 @@ async function load(section) {
 async function fetchAnilistTrending() {
   const p = new URLSearchParams({ q: 'a', type: 'manga', content_rating: 'safe', limit: '30' });
   const res = await fetch(`${MB_SEARCH}?${p.toString()}`, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`MangaBaka returned HTTP ${res.status}`);
   const json = await res.json();
   const items = (Array.isArray(json && json.data) ? json.data : []).filter(mbUsable);
   items.sort((a, b) => mbPopularity(b) - mbPopularity(a));
@@ -141,8 +141,6 @@ function anilistTitle(item) {
 function trendingCard(item) {
   const title = anilistTitle(item);
   const cover = (item.coverImage && item.coverImage.large) || '';
-  const score = typeof item.averageScore === 'number' ? item.averageScore : null;
-  const genre = Array.isArray(item.genres) && item.genres.length ? item.genres[0] : null;
 
   const coverWrap = el('div', { class: 'cover' });
   // AniList's CDN serves images with permissive CORS — load them DIRECTLY, not
@@ -164,15 +162,6 @@ function trendingCard(item) {
   } else {
     coverWrap.appendChild(el('div', { class: 'cover-fallback' }, icon('trending')));
   }
-
-  // Score / genre micro-tags over the cover, echoing the desktop caption row.
-  const tags = [];
-  if (score != null) tags.push(chip(`${score}%`, { class: 'status-completed' }));
-  if (genre) tags.push(chip(genre));
-  if (!tags.length) tags.push(chip('Trending'));
-  coverWrap.appendChild(
-    el('div', { class: 'chips cover-chips' }, ...tags),
-  );
 
   const node = el(
     'md-elevated-card',

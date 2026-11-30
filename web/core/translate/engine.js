@@ -261,19 +261,23 @@ function glossaryContext(g, hits) {
 }
 
 let statusCb = null;
+let modelProgressCb = null;
 let lastStatusKey = '';
 
 // The reader subscribes to human-readable status lines (model download
-// progress, readiness) and shows them as toasts.
+// progress, readiness). Structured progress also follows the active page.
 export function onTranslatorStatus(cb) { statusCb = cb; }
 
-function status(label, pct) {
+function status(label, pct, details = null) {
+  if (details && modelProgressCb) {
+    try { modelProgressCb({ ...details, label, pct }); } catch { /* page was cancelled */ }
+  }
   // Throttle download chatter to 20% steps so toasts don't strobe.
   const key = pct == null ? label : `${label}:${Math.floor(pct / 20)}`;
   if (key === lastStatusKey) return;
   lastStatusKey = key;
   if (statusCb) {
-    try { statusCb(pct == null ? label : `${label}… ${pct}%`); } catch { /* ignore */ }
+    try { statusCb(pct == null ? label : `${label}… ${pct}%`, details); } catch { /* ignore */ }
   }
 }
 
@@ -306,10 +310,10 @@ function ensureWorker() {
     worker.onmessage = (ev) => {
       const m = ev.data || {};
       if (m.type === 'progress') {
-        status(m.label, m.pct);
+        status(m.label, m.pct, { ...m, stage: m.stage || 'loading' });
       } else if (m.type === 'ready') {
         settled = true;
-        status('Translation models ready');
+        status('Preparing page…', null, { stage: 'loading' });
         resolve();
       } else if (m.type === 'init-error') {
         teardown(new Error(m.error));
@@ -328,7 +332,7 @@ function ensureWorker() {
         }
       }
     };
-    status('Preparing on-device translator (models download on first use)');
+    status('Preparing translator…', null, { stage: 'loading' });
     // Ask the browser to protect our storage (the model cache is ~125 MB) from
     // quota eviction. Best-effort; browsers may silently decline.
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch { /* ignore */ }
@@ -382,7 +386,7 @@ function runPage(bitmap, lang, onProgress) {
 // it picks the OCR engine in the worker and the MT source language. onUpdate
 // streams Android's state machine: detected boxes with OCR progress counts,
 // then a 'translate' stage, then the final translated texts (progress:null).
-export async function translatePage({ url, headers, target, source = 'ja', title, onUpdate, shouldProcess, signal: pageSignal }) {
+export async function translatePage({ url, headers, target, source = 'ja', title, onUpdate, shouldProcess, signal: pageSignal, ocrOnly = false }) {
   const runGeneration = generation;
   const signal = pageSignal ? AbortSignal.any([fetchController.signal, pageSignal]) : fetchController.signal;
   const checkActive = () => {
@@ -392,6 +396,7 @@ export async function translatePage({ url, headers, target, source = 'ja', title
   };
   const update = (value) => { checkActive(); if (onUpdate) onUpdate(value); };
 
+  update({ blocks: [], texts: null, progress: { stage: 'queued', label: ocrOnly ? 'Waiting to read text…' : 'Waiting to translate…' } });
   const ocrKey = `${url}|${source}`;
   let blocksP = ocrCache.get(ocrKey);
   if (!blocksP) {
@@ -400,20 +405,29 @@ export async function translatePage({ url, headers, target, source = 'ja', title
     blocksP = ocrQueue.then(() => runSharedInference('translate', releaseTranslatorWorker, async () => {
       checkActive();
       if (shouldProcess && !shouldProcess()) throw new DOMException('Page left the viewport', 'AbortError');
-      await ensureWorker();
-      checkActive();
-      if (shouldProcess && !shouldProcess()) throw new DOMException('Page left the viewport', 'AbortError');
-      const bmp = await fetchBitmap(url, headers, signal);
-      try { checkActive(); } catch (error) { bmp.close(); throw error; }
-      return runPage(bmp, source, (m) => {
-        if (onUpdate && generation === runGeneration) {
-          update({
-            blocks: m.boxes || [],
-            texts: null,
-            progress: { stage: 'ocr', done: m.done, total: m.total },
-          });
-        }
-      });
+      const reportModels = progress => update({ blocks: [], texts: null, progress });
+      modelProgressCb = reportModels;
+      try {
+        await ensureWorker();
+        checkActive();
+        // Loading the models can take a while; skip pages the reader scrolled past meanwhile.
+        if (shouldProcess && !shouldProcess()) throw new DOMException('Page left the viewport', 'AbortError');
+        update({ blocks: [], texts: null, progress: { stage: 'loading', label: 'Loading page…' } });
+        const bmp = await fetchBitmap(url, headers, signal);
+        try { checkActive(); } catch (error) { bmp.close(); throw error; }
+        update({ blocks: [], texts: null, progress: { stage: 'detect', label: 'Finding text…' } });
+        return await runPage(bmp, source, (m) => {
+          if (onUpdate && generation === runGeneration) {
+            update({
+              blocks: m.boxes || [],
+              texts: null,
+              progress: { stage: 'ocr', done: m.done, total: m.total },
+            });
+          }
+        });
+      } finally {
+        if (modelProgressCb === reportModels) modelProgressCb = null;
+      }
     }, { signal, shouldProcess }));
     ocrQueue = blocksP.catch(() => {});
     remember(ocrCache, ocrKey, blocksP);
@@ -424,6 +438,11 @@ export async function translatePage({ url, headers, target, source = 'ja', title
   if (!blocks.length) {
     update({ blocks, texts: [], progress: null });
     return { blocks, texts: [] };
+  }
+  if (ocrOnly) {
+    const texts = blocks.map(block => block.text);
+    update({ blocks, texts, progress: null });
+    return { blocks, texts };
   }
   update({ blocks, texts: null, progress: { stage: 'translate' } });
 

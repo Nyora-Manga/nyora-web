@@ -8,6 +8,7 @@ import {
 import {
   store, router, COLOR_SCHEMES, resolveAccent, detectBrowserAccent,
 } from '../core/store.js';
+import library from '../core/library.js';
 import { platform } from '../core/platform.js';
 import sync from '../core/sync.js';
 import { showPreferences } from './preferences.js';
@@ -32,7 +33,7 @@ const SECTIONS = [
   { id: 'appearance', name: 'Appearance', sub: 'Theme and color scheme', icon: 'palette', build: buildAppearance },
   { id: 'reader', name: 'Reader', sub: 'Default reading mode, fit and prefetch', icon: 'book', build: buildReader },
   { id: 'downloads', name: 'Downloads', icon: 'download', ...sections.downloads },
-  { id: 'content', name: 'Content', sub: '18+ sources, languages and sources', icon: 'eye', build: buildContent },
+  { id: 'content', name: 'Content', sub: 'Adult sources, incognito and search scope', icon: 'eye', build: buildContent },
   { id: 'sync', name: 'Cloud Sync', icon: 'refresh', ...sections.sync },
   { id: 'tracking', name: 'Tracking', icon: 'bookmark', ...sections.tracking },
   { id: 'backup', name: 'Backup & Data', icon: 'download', ...sections.backup },
@@ -66,8 +67,8 @@ function navRow(name, sub, iconName, onClick, disabled) {
 // Nested sub-pages of Experimental (recursive settings). Function refs are
 // hoisted, so this literal can reference the builders defined further down.
 const EXP_CHILDREN = {
-  translation: { name: 'Translation', sub: 'In-image AI page translation + LLM refinement', icon: 'globe', build: buildExpTranslation },
-  colorization: { name: 'Colorization', sub: 'AI-colour black-and-white manga on-device', icon: 'droplet', build: buildExpColorization },
+  translation: { name: 'Translation', sub: 'Translate speech bubbles on the page', icon: 'globe', build: buildExpTranslation },
+  colorization: { name: 'Colorization', sub: 'Colour black-and-white pages on this device', icon: 'droplet', build: buildExpColorization },
 };
 
 // Wide windows get the categories beside the open section; phones drill into one category at a
@@ -143,20 +144,29 @@ function renderReadingRoom(view, params) {
 function buildAppearance() {
   const prefs = store.get();
   const section = el('section', { class: 'settings-section' });
+  section.append(settingRow('Layout', '',
+    segmented([{ value: 'AUTO', label: 'Automatic' }, { value: 'STANDARD', label: 'Standard' }, { value: 'IOS_GLASS', label: 'Glass' }],
+      ['AUTO', 'STANDARD', 'IOS_GLASS'].includes(prefs.interfaceLayout) ? prefs.interfaceLayout : 'AUTO',
+      async (value) => await platform.mutate(() => store.set({ interfaceLayout: value })))));
+  // The preview shows the reader's own Continue-reading entry in the chosen
+  // theme, the same card the Library opens with.
   if (wideLayout()) {
+    const last = (library.history(1).entries || [])[0];
+    const lastTitle = last && ((last.manga && last.manga.title) || last.mangaTitle);
+    const lastLine = last && [last.chapterTitle, last.total ? `Page ${Number(last.page) + 1 || 1} of ${last.total}` : null].filter(Boolean).join(' · ');
     section.append(el('aside', { class: 'reading-appearance-preview', 'aria-label': 'Live appearance preview' },
       el('span', { class: 'reading-preview-marker', 'aria-hidden': 'true' }),
-      el('span', { class: 'reading-preview-label' }, 'LIVE PREVIEW'),
-      el('h3', null, 'Appearance preview'),
-      el('p', null, 'Colors and controls update as you make changes.')));
+      el('span', { class: 'reading-preview-label' }, 'Live preview'),
+      el('h3', null, lastTitle || 'Continue reading'),
+      el('p', null, lastLine || 'Your last chapter shows here once you start reading.')));
   }
   section.append(settingRow('Theme', 'System follows your OS setting and switches live.',
     segmented([{ value: 'SYSTEM', label: 'System' }, { value: 'DARK', label: 'Dark' }, { value: 'LIGHT', label: 'Light' }],
       ['SYSTEM', 'LIGHT', 'DARK'].includes(prefs.appearance) ? prefs.appearance : 'DARK',
       async (v) => await platform.mutate(() => store.set({ appearance: v })))));
-  section.append(settingRow('Cover grid density', 'How many covers fit per row in Library, Explore and Search.',
+  section.append(settingRow('Cover grid density', 'How many covers fit per row in Library, Sources and Search.',
     segmented([{ value: 'S', label: 'Compact' }, { value: 'M', label: 'Comfort' }, { value: 'L', label: 'Large' }], prefs.gridSize || 'M', async (v) => await platform.mutate(() => store.set({ gridSize: v })))));
-  section.append(settingRow('Dark style', 'Pure black saves OLED power; Soft uses Material grey surfaces.',
+  section.append(settingRow('Dark style', 'Pure black saves OLED power; Soft uses the warm paper surfaces.',
     segmented([{ value: 'BLACK', label: 'Pure black' }, { value: 'SOFT', label: 'Soft' }], prefs.darkStyle === 'SOFT' ? 'SOFT' : 'BLACK', async (v) => await platform.mutate(() => store.set({ darkStyle: v })))));
   section.append(settingRow('Interface scale', 'Overall size of text and controls.',
     segmented([{ value: 'S', label: 'Small' }, { value: 'M', label: 'Default' }, { value: 'L', label: 'Large' }], ['S', 'L'].includes(prefs.uiScale) ? prefs.uiScale : 'M', async (v) => await platform.mutate(() => store.set({ uiScale: v })))));
@@ -170,11 +180,11 @@ function buildAppearance() {
     switchToggle(prefs.reduceMotion === true, async (v) => await platform.mutate(() => store.set({ reduceMotion: v })))));
   const appearance = prefs.appearance === 'LIGHT' ? 'LIGHT' : 'DARK';
   const cards = el('div', { class: 'scheme-cards' });
-  // Any unknown/legacy stored value (old 'wallpaper'/'auto', raw hex) → default Sakura.
+  // Any unknown/legacy stored value (old 'wallpaper'/'auto', raw hex) → default Rose.
   const knownIds = new Set(COLOR_SCHEMES.map((s) => s.id));
   const isCustomHex = /^#[0-9a-fA-F]{6}$/.test(prefs.accent);
   // Custom hex accent → no scheme card is selected.
-  const selectedId = knownIds.has(prefs.accent) ? prefs.accent : (isCustomHex ? null : 'sakura');
+  const selectedId = knownIds.has(prefs.accent) ? prefs.accent : (isCustomHex ? null : 'rose');
   const clearActive = () => { for (const child of Array.from(cards.children)) child.classList.remove('active'); };
   for (const scheme of COLOR_SCHEMES) {
     cards.appendChild(schemeCard(scheme, {
@@ -183,24 +193,24 @@ function buildAppearance() {
       onChoose: async (node) => { await platform.mutate(() => store.set({ accent: scheme.id })); clearActive(); node.classList.add('active'); },
     }));
   }
-  section.append(field('Color scheme', cards, 'Sakura is the default accent.'));
+  section.append(field('Color scheme', cards, 'Rose is the default accent.'));
 
   // Custom accent — any hex color, overrides the scheme (resolveAccent honours
   // raw hex values directly).
   const isCustom = isCustomHex;
   const picker = el('input', {
     type: 'color', class: 'accent-picker',
-    value: isCustom ? prefs.accent : resolveAccent(selectedId || 'sakura', appearance),
+    value: isCustom ? prefs.accent : resolveAccent(selectedId || 'rose', appearance),
   });
   // Re-render the whole Appearance section so the 'Use scheme' revert
   // affordance appears immediately; store.set re-themes live via resolveAccent
   // (no full-page reload).
   const rerender = () => section.replaceWith(buildAppearance());
   picker.addEventListener('change', async () => { await platform.mutate(() => store.set({ accent: picker.value })); rerender(); });
-  section.append(settingRow('Custom accent', 'Overrides the color scheme with any color you like.',
+  section.append(settingRow('Custom accent', 'Overrides the color scheme with a color you pick.',
     el('div', { class: 'row', style: { gap: '10px' } },
       picker,
-      isCustom ? btn('Use scheme', { variant: 'ghost', onClick: async () => { await platform.mutate(() => store.set({ accent: 'sakura' })); rerender(); } }) : null,
+      isCustom ? btn('Use scheme', { variant: 'ghost', onClick: async () => { await platform.mutate(() => store.set({ accent: 'rose' })); rerender(); } }) : null,
     )));
   return section;
 }
@@ -211,7 +221,7 @@ function buildReader() {
   const section = el('section', { class: 'settings-section' });
   section.append(settingRow('Default reading mode', 'New manga open in this mode; each title remembers its own override.', segmented([{ value: 'WEBTOON', label: 'Webtoon' }, { value: 'PAGED', label: 'Paged' }, { value: 'PAGED_RTL', label: 'Paged RTL' }, { value: 'VERTICAL', label: 'Vertical pages' }], r.mode, async (v) => await platform.mutate(() => store.set({ reader: { mode: v } })))));
   section.append(settingRow('Image fit', null, segmented([{ value: 'WIDTH', label: 'Width' }, { value: 'HEIGHT', label: 'Height' }], r.fit, async (v) => await platform.mutate(() => store.set({ reader: { fit: v } })))));
-  section.append(settingRow('Prefetch next chapter', 'Preload the next chapter’s pages for seamless chapter turns.', switchToggle(r.prefetch, async (v) => await platform.mutate(() => store.set({ reader: { prefetch: v } })))));
+  section.append(settingRow('Prefetch next chapter', 'Load the next chapter’s pages in the background while you read.', switchToggle(r.prefetch, async (v) => await platform.mutate(() => store.set({ reader: { prefetch: v } })))));
 
   const sliderRow = (label, sub, min, max, step, value, fmtVal, onChange) => {
     const valOut = el('span', { class: 'counter' }, fmtVal(value));
@@ -228,7 +238,7 @@ function buildReader() {
     Math.min(100, Math.max(30, Number(r.webtoonWidth) || 70)), (v) => `${v}%`, async (v) => await platform.mutate(() => store.set({ reader: { webtoonWidth: v } }))));
   section.append(sliderRow('Auto-scroll speed', 'Default hands-free reading speed (a / space in the reader).', 1, 10, 1,
     Math.min(10, Math.max(1, Number(r.autoScrollLevel) || 4)), (v) => `${v}/10`, async (v) => await platform.mutate(() => store.set({ reader: { autoScrollLevel: v } }))));
-  section.append(settingRow('Keep screen awake', 'Hold a wake lock while reading so the display never sleeps.',
+  section.append(settingRow('Keep screen awake', 'Keep the display on while you read.',
     switchToggle(r.keepAwake !== false, async (v) => await platform.mutate(() => store.set({ reader: { keepAwake: v } })))));
   section.append(settingRow('Tap to turn pages', 'Paged modes: tapping the left/right edges turns the page.',
     switchToggle(r.tapZones !== false, async (v) => await platform.mutate(() => store.set({ reader: { tapZones: v } })))));
@@ -298,7 +308,7 @@ function expModelStorageRow() {
     btn('Delete', {
       variant: 'ghost', class: 'btn-danger',
       onClick: async () => {
-        if (!(await confirmDialog('Delete all downloaded AI models? They re-download on next use.'))) return;
+        if (!(await confirmDialog('Delete all downloaded AI models? They download again the next time you use translation or colorization.', { title: 'Delete downloaded models', confirmLabel: 'Delete models' }))) return;
         try { await caches.delete('nyora-tl-models'); usage.textContent = 'No models downloaded yet'; toast('Models deleted'); }
         catch { toast('Could not delete models'); }
       },
@@ -323,7 +333,7 @@ function buildExpTranslation() {
   // Not under "AI refinement": the glossary now rewrites names before the plain
   // machine translation too, so it works with no API key at all.
   section.append(settingRow('Character names',
-    { info: 'Look the series up on MangaBaka/AniList and its Fandom wiki, detect which characters actually appear on each page, and use their canonical names — e.g. 早川アキ → Aki Hayakawa — instead of letting the translator invent a reading. Works on its own with no API key, and also sharpens AI refinement.' },
+    { info: 'Look the series up on MangaBaka/AniList and its Fandom wiki, detect which characters actually appear on each page, and use their canonical names — e.g. 早川アキ → Aki Hayakawa — instead of letting the translator invent a reading. Works on its own with no API key, and also improves AI refinement.' },
     switchToggle(store.get().aiFandom === true, async (v) => await platform.mutate(() => store.set({ aiFandom: v })))));
 
   section.append(el('h3', { class: 'exp-h3' }, 'AI refinement'));
@@ -373,7 +383,7 @@ function buildExpColorization() {
   const czInput = czToggle.querySelector('input');
   czInput.disabled = true;
   const czRow = settingRow('Colorize pages',
-    { info: 'AI-colour black-and-white manga on this device with manga-colorization-v2 — a model trained on manga/anime art. Download the model below to enable this; line art stays crisp because only colour comes from the model.' },
+    { info: 'Colour black-and-white pages on this device with manga-colorization-v2, a model trained on manga and anime art. Download the model below to turn this on.' },
     czToggle);
   czRow.classList.add('is-locked');
   section.append(czRow);
@@ -419,7 +429,7 @@ function buildExpColorization() {
       toast('Colorization model ready');
       setReady(true);
     } catch (e) {
-      state.textContent = `Download failed — ${(e && e.message) || 'check your connection'}. Tap Download to retry.`;
+      state.textContent = `Download failed${e && e.message ? ': ' + e.message : ''}. Tap Download to retry.`;
       bar.style.display = 'none';
       dlBtn.disabled = false;
     }
@@ -468,9 +478,9 @@ function buildContent() {
     },
   });
   const addAdultRow = settingRow('Adult source catalogue',
-    'Add all available adult sources, including any excluded by an earlier setup. Individual sources can be removed in Explore → Catalog.', addAdultButton);
+    'Add all available adult sources, including any excluded by an earlier setup. Individual sources can be removed in Sources → Source catalogue.', addAdultButton);
   addAdultRow.style.display = prefs.showNsfw ? '' : 'none';
-  section.append(settingRow('Show 18+ sources', 'Show adult sources in Explore and search. Sources hidden by setup are restored; manually removed sources stay removed.',
+  section.append(settingRow('Show 18+ sources', 'Show adult sources in Sources and Search. Sources hidden by setup are restored; manually removed sources stay removed.',
     switchToggle(prefs.showNsfw, async (v) => {
       await platform.mutate(() => store.set({ showNsfw: v }));
       addAdultRow.style.display = v ? '' : 'none';
@@ -483,11 +493,11 @@ function buildContent() {
   section.append(addAdultRow);
   section.append(settingRow('Keep 18+ out of history', 'Don’t save adult manga to your reading history.', switchToggle(prefs.noNsfwHistory, async (v) => await platform.mutate(() => store.set({ noNsfwHistory: v })))));
   section.append(settingRow('Incognito mode', 'Pause reading history entirely — nothing you open is recorded until this is turned off.', switchToggle(prefs.incognito, async (v) => { await platform.mutate(() => store.set({ incognito: v })); toast(v ? 'Incognito on — history paused' : 'Incognito off'); })));
-  section.append(settingRow('Universal search scope', 'Pinned searches only the sources you pinned in Explore (faster, curated); All installed searches everything.',
+  section.append(settingRow('Universal search scope', 'Pinned searches only the sources you pinned in Sources (faster, curated); All installed searches everything.',
     segmented([{ value: 'pinned', label: 'Pinned' }, { value: 'all', label: 'All installed' }], prefs.searchScope === 'all' ? 'all' : 'pinned', async (v) => await platform.mutate(() => store.set({ searchScope: v })))));
   section.append(settingRow(
     'Languages & sources',
-    'Re-pick your languages and content preference; reseeds the installed sources.',
+    'Choose your languages and content preference again, then reinstall the matching sources.',
     btn('Re-run setup', {
       onClick: () => showPreferences({
         // Push the reseeded sources to the cloud when signed in.

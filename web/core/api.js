@@ -72,7 +72,7 @@ async function parseBody(res) {
 /** Throw a useful Error if the response failed or carries an {error}. */
 function ensureOk(res, data) {
   if (!res.ok) {
-    const msg = (data && data.error) || `HTTP ${res.status}`;
+    const msg = (data && data.error) || `The helper returned HTTP ${res.status}`;
     throw new Error(msg);
   }
   if (data && typeof data === 'object' && data.error) {
@@ -173,7 +173,7 @@ async function helperAttempt(base, path, init, outer) {
       const nodeFault = HELPER_NODE_FAULT_STATUS.has(res.status);
       // A source-level failure still proves the node is up and answering.
       if (nodeFault) helperBreaker.fail(base); else helperBreaker.succeed(base);
-      const err = new Error('HTTP ' + res.status);
+      const err = new Error('The helper returned HTTP ' + res.status);
       err.helperStatus = res.status;
       err.nodeFault = nodeFault;
       err.response = res;   // kept: if every node says this, it IS the answer
@@ -184,7 +184,7 @@ async function helperAttempt(base, path, init, outer) {
   } catch (err) {
     if (outer && outer.aborted) throw err;         // caller cancelled — not the node's fault
     if (err.helperStatus === undefined) helperBreaker.fail(base);
-    throw timedOut ? new Error('helper timeout') : err;
+    throw timedOut ? new Error('The helper timed out') : err;
   } finally {
     clearTimeout(timer);
     if (outer) outer.removeEventListener('abort', relay);
@@ -239,7 +239,7 @@ async function helperFetch(path, init) {
     wait = decorrelatedJitter(HELPER_RETRY_BASE_MS, HELPER_RETRY_CAP_MS, wait);
     await sleep(wait, outer);
   }
-  throw lastErr || new Error('all helper nodes unreachable');
+  throw lastErr || new Error('No helper could be reached');
 }
 
 // Given a proxied "…/image?u=<encoded-cdn-url>" URL, derive a { Referer } of the
@@ -344,7 +344,29 @@ function isNsfwSource(e) {
 }
 
 let _catalogCache = null;
-let _nsfwIds = null;   // Set of source ids flagged adult — for the history guard
+let _nsfwIds = null;
+
+// Human source name for an id such as "data:weebcentral" ("Weeb Central"). Falls
+// back to the bare slug until the catalogue has loaded in this session.
+const SOURCE_NAMES_KEY = 'nyora.sourceNames.v1';
+let _sourceNames = null;
+function sourceNames() {
+  if (_sourceNames) return _sourceNames;
+  try { _sourceNames = JSON.parse(localStorage.getItem(SOURCE_NAMES_KEY) || '{}') || {}; } catch { _sourceNames = {}; }
+  return _sourceNames;
+}
+function rememberSourceNames(list) {
+  const names = {};
+  for (const e of list) if (e && typeof e.id === 'string' && e.name) names[e.id.replace(/^data:/, '').toLowerCase()] = e.name;
+  _sourceNames = names;
+  try { localStorage.setItem(SOURCE_NAMES_KEY, JSON.stringify(names)); } catch { /* storage unavailable */ }
+}
+export function sourceDisplayName(raw) {
+  const id = typeof raw === 'string' ? raw : (raw && (raw.title || raw.name || raw.id)) || '';
+  if (!id) return '';
+  const slug = String(id).replace(/^data:/, '');
+  return sourceNames()[slug.toLowerCase()] || slug;
+}   // Set of source ids flagged adult — for the history guard
 async function fetchCatalog() {
   if (_catalogCache) return _catalogCache;
   const res = await get('/sources/catalog?format=data-v1'); // separate from cached legacy snapshots
@@ -359,6 +381,7 @@ async function fetchCatalog() {
   // fail on every request.
   _catalogCache = list.filter((e) => !e.isBroken && !CLOUDFLARE_SOURCES.has(e.id.toLowerCase()));
   _nsfwIds = new Set(_catalogCache.filter(isNsfwSource).map((e) => e.id));
+  rememberSourceNames(list);
   return _catalogCache;
 }
 

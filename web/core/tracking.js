@@ -121,7 +121,7 @@ export async function connectPassword(slug, username, password) {
     body: JSON.stringify({ username, password }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.access_token) throw new Error(data.error || 'Login failed — check your email and password.');
+  if (!res.ok || !data.access_token) throw new Error(data.error || 'Sign-in failed.');
   setEntry(slug, { access_token: data.access_token, refresh_token: data.refresh_token || '', enabled: true });
   return true;
 }
@@ -197,7 +197,7 @@ export async function setState(slug, mediaId, { status, progress, score } = {}) 
   });
   const data = await res.json().catch(() => ({}));
   const ok = res.ok && data.ok !== false;
-  return { ok, error: ok ? null : (data.error || `HTTP ${res.status}`) };
+  return { ok, error: ok ? null : (data.error || `The tracker returned HTTP ${res.status}`) };
 }
 
 /**

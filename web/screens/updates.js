@@ -74,7 +74,7 @@ function load(body, markAllBtn) {
 
   if (!rows.length) {
     body.replaceChildren(
-      emptyState("You're all caught up — tap Refresh to scan your favourites and history for new chapters.", 'inbox'),
+      emptyState("You're all caught up — Tap Refresh to scan your favourites and history for new chapters.", 'inbox'),
     );
     return;
   }

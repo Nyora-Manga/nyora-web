@@ -64,7 +64,7 @@ async function load(body) {
 
   if (!rows.length) {
     body.replaceChildren(
-      emptyState('No bookmarks yet — tap the ribbon while reading to save a page.'),
+      emptyState('No bookmarks yet — Tap the ribbon while reading to save a page.'),
     );
     return;
   }
@@ -242,7 +242,7 @@ async function editNote(row, body) {
 }
 
 async function removeRow(row, body) {
-  const ok = await confirmDialog('Remove this bookmark?');
+  const ok = await confirmDialog('Remove this bookmark? This cannot be undone.', { title: 'Remove bookmark', confirmLabel: 'Remove bookmark', danger: true });
   if (!ok) return;
   try {
     // Every stored Bookmark carries a unique id, so prefer it. (The coordinate

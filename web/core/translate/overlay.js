@@ -1,7 +1,9 @@
+import { projectiveMatrix, cssProjectiveMatrix } from './perspective.js';
+
 // core/translate/overlay.js — draws translated blocks over a reader page, the
 // web equivalent of Android's TranslationOverlayView: no inpainting, each
-// bubble is repainted with an opaque rounded rect in its sampled background
-// colour and the translated text is auto-sized to fit inside it.
+// bubble is repainted in its sampled background colour. Optional lettering
+// estimates preserve block-level emphasis and project text onto angled planes.
 //
 // The overlay is an absolutely-positioned sibling of the <img> (its parent —
 // .reader.webtoon / .reader-slide — is position:relative), synced to the
@@ -14,6 +16,17 @@ function textColorFor(bg) {
   if (!m) return '#111';
   const lum = 0.299 * m[1] + 0.587 * m[2] + 0.114 * m[3];
   return lum < 128 ? '#fff' : '#111';
+}
+
+function textPlane(block) {
+  const quad = block.appearance?.quad;
+  if (!Array.isArray(quad) || quad.length !== 4
+      || quad.some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.y) || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1)) return null;
+  const points = quad.map(p => ({ x: p.x * block.w, y: p.y * block.h }));
+  const edge = (a, b) => Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y);
+  const width = (edge(0, 1) + edge(3, 2)) / 2, height = (edge(0, 3) + edge(1, 2)) / 2;
+  if (width < 8 || height < 8 || !projectiveMatrix(width, height, points)) return null;
+  return { points, width, height };
 }
 
 export function attachOverlay(img) {
@@ -70,10 +83,23 @@ export function attachOverlay(img) {
       d.style.width = (b.w / natW) * 100 + '%';
       d.style.height = (b.h / natH) * 100 + '%';
       if (t) {
-        d.style.background = b.bg;
+        const appearance = b.appearance;
+        const validColor = color => /^rgb\(\d{1,3},\s*\d{1,3},\s*\d{1,3}\)$/.test(color || '');
+        const bg = validColor(appearance?.background) ? appearance.background : b.bg;
+        d.style.background = bg;
         // Soft edge in place of Android's BlurMaskFilter.
-        d.style.boxShadow = `0 0 6px 4px ${b.bg}`;
-        d.style.color = textColorFor(b.bg);
+        d.style.boxShadow = `0 0 6px 4px ${bg}`;
+        d.style.color = validColor(appearance?.color) ? appearance.color : textColorFor(bg);
+        if (appearance?.fontWeight === 400 || appearance?.fontWeight === 700) d.style.fontWeight = appearance.fontWeight;
+        if (appearance?.fontStyle === 'normal' || appearance?.fontStyle === 'italic') d.style.fontStyle = appearance.fontStyle;
+        const plane = textPlane(b);
+        if (plane) {
+          d.__plane = plane;
+          d.classList.add('tl-perspective');
+          d.style.transformOrigin = '0 0';
+          d.style.width = (plane.width / natW) * 100 + '%';
+          d.style.height = (plane.height / natH) * 100 + '%';
+        }
         d.dir = 'auto'; // any target may be RTL (Arabic, Hebrew, Persian, Urdu…)
         d.textContent = t;
       }
@@ -104,12 +130,20 @@ export function attachOverlay(img) {
     for (const d of ov.children) {
       const b = d.__block;
       if (!b || !d.textContent) continue;
-      const boxW = b.w * scale;
-      const boxH = b.h * scale;
+      const plane = d.__plane;
+      const boxW = (plane?.width || b.w) * scale;
+      const boxH = (plane?.height || b.h) * scale;
       if (boxW < 1 || boxH < 1) continue;
+      if (plane) {
+        const matrix = projectiveMatrix(boxW, boxH, plane.points.map(p => ({ x: p.x * scale, y: p.y * scale })));
+        if (matrix) d.style.transform = cssProjectiveMatrix(matrix);
+      }
       // Upper bound: a single line can't exceed the box height; cap keeps very
       // large bubbles from ballooning. Never below the floor.
-      const hi0 = Math.max(MIN, Math.min(64, boxH * 0.92));
+      const sourceEm = b.appearance?.fontSize;
+      const sourceSize = Number.isFinite(sourceEm) && sourceEm > 0 && sourceEm <= 2
+        ? sourceEm * b.h * scale : 64;
+      const hi0 = Math.max(MIN, Math.min(64, boxH * 0.92, sourceSize));
       let lo = MIN, hi = hi0, best = MIN;
       // Words are unbreakable by default (see .tl-block) so the search shrinks
       // to fit whole words instead of hyphenating them. Reset per pass: a
@@ -135,6 +169,7 @@ export function attachOverlay(img) {
   // Android-style page status pill (top-right of the page): OCR progress
   // counts while bubbles are being read, then "Translating…".
   let pill = null;
+  let pillLabel, pillDetail, pillMeter;
   function setProgress(progress) {
     if (!progress) {
       if (pill) { pill.remove(); pill = null; }
@@ -143,22 +178,47 @@ export function attachOverlay(img) {
     if (!pill || !pill.isConnected) {
       pill = document.createElement('div');
       pill.className = 'tl-progress';
+      pill.setAttribute('role', 'status');
+      pillLabel = document.createElement('span');
+      pillLabel.className = 'tl-progress-label';
+      pillDetail = document.createElement('span');
+      pillDetail.className = 'tl-progress-detail';
+      pillMeter = document.createElement('progress');
+      pillMeter.className = 'tl-progress-meter';
+      pillMeter.max = 100;
+      pillMeter.setAttribute('aria-label', 'Model download');
+      pill.append(pillLabel, pillDetail, pillMeter);
       ov.appendChild(pill);
     }
-    pill.textContent = progress.stage === 'refine'
+    pill.dataset.stage = progress.stage;
+    pillLabel.textContent = progress.label || (progress.stage === 'refine'
       ? 'Refining with AI…'
       : progress.stage === 'translate'
         ? 'Translating…'
-        : (progress.total ? `Reading text ${progress.done}/${progress.total}…` : 'Finding text…');
+        : (progress.total ? `Reading text ${progress.done}/${progress.total}…` : 'Finding text…'));
+    const downloading = progress.stage === 'download';
+    pillDetail.hidden = pillMeter.hidden = !downloading;
+    if (downloading) {
+      const bytes = value => value >= 1024 * 1024 ? `${(value / 1024 / 1024).toFixed(1)} MB` : `${Math.round(value / 1024)} KB`;
+      const parts = [];
+      if (Number.isFinite(progress.pct)) { pillMeter.value = progress.pct; parts.push(`${progress.pct}%`); }
+      else pillMeter.removeAttribute('value');
+      if (progress.total > 0) parts.push(`${bytes(progress.loaded || 0)} / ${bytes(progress.total)}`);
+      else if (progress.loaded > 0) parts.push(bytes(progress.loaded));
+      else parts.push('Connecting…');
+      pillDetail.textContent = parts.join(' · ');
+    }
   }
 
   return {
+    setProgress,
     setBlocks(b, t, progress) {
+      const changed = blocks !== b && (blocks.length || b?.length) || texts !== t;
       blocks = b || [];
       texts = t;
       natW = img.naturalWidth || 1;
       natH = img.naturalHeight || 1;
-      renderBlocks();
+      if (changed) renderBlocks();
       sync();
       setProgress(progress || null); // engine sends explicit stage/null
     },

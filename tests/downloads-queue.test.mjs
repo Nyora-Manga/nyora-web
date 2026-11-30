@@ -30,7 +30,7 @@ function screen(downloads, extra = {}) {
     document: { createDocumentFragment: () => node('fragment'), activeElement: null },
     el: node, btn: (label, props) => node('button', props, label), iconBtn: (icon, onClick, title) => node('button', { onClick, 'aria-label': title }, title),
     emptyState: (message) => node('p', null, message), errorBox: (message) => node('p', null, message), chip: (label) => node('span', null, label),
-    sectionHeader: (label, ...actions) => node('header', null, label, ...actions), toast: (message) => toasts.push(message),
+    sectionHeader: (label, ...actions) => node('header', null, label, ...actions), toast: (message) => toasts.push(message), confirmDialog: async () => true,
     openOfflineReader() {}, router: { navigate() {} }, platform: { mutate: (operation) => operation(), mutateReportsErrors: false }, ...extra,
   };
   const names = ['replaceDownloadQueue', 'downloadRow', 'statusChip', 'fmtBytes', 'num', 'paintQueue'];

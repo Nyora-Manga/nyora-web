@@ -1,4 +1,5 @@
 import { mountBrowserDesktop } from './desktop/browser-shell.js';
+import { mountIOSHeader } from './ios/ios-shell.js';
 // Nyora Web — app shell bootstrap + router dispatch.
 //
 // router.start() only fires the onChange listener with the parsed route; it does
@@ -122,6 +123,7 @@ const scrollPos = new Map();
 let prevScrollKey = null;
 
 function dispatch(route) {
+  closeMobileSearch({ restoreFocus: false });
   const name = routes[route.name] ? route.name : 'explore';
   const fn = routes[name];
   // Save the outgoing screen's scroll before its content is replaced.
@@ -163,7 +165,7 @@ function dispatch(route) {
     fn(view, route.params || {});
     revealView(view, name);
   } catch {
-    view.replaceChildren(errorBox('Something went wrong loading this screen. Please try again.'));
+    view.replaceChildren(errorBox('This screen couldn’t load. Try again, or go back to your library.'));
   }
   // Restore this screen's remembered scroll position (0 = fresh navigation).
   const scrollKey = name + '?' + JSON.stringify(route.params || {});
@@ -189,8 +191,9 @@ function buildSidebar() {
   if (!sidebar) return;
 
   const brand = el('div', { class: 'brand', onClick: () => router.navigate('explore') },
-    el('img', { src: '/icon.png', class: 'logo-img' }),
-    el('span', { style: { marginLeft: '12px' } }, 'NYORA'),
+    el('span', { class: 'brand-text' }, 'nyora'),
+    el('span', { class: 'brand-initial', 'aria-hidden': 'true' }, 'n'),
+    el('span', { class: 'brand-dot', 'aria-hidden': 'true' }, '.'),
   );
 
   const navItem = (item) => el(
@@ -262,8 +265,8 @@ function buildMobileNav() {
       'aria-label': 'Go to Discover',
       onClick: () => router.navigate('discover'),
     },
-      el('img', { src: '/icon.png', alt: '', class: 'mobile-brand-logo' }),
-      el('span', { class: 'mobile-brand-text' }, 'NYORA'),
+      el('span', { class: 'mobile-brand-text' }, 'nyora'),
+      el('span', { class: 'brand-dot', 'aria-hidden': 'true' }, '.'),
     );
     const toggle = $('#navToggle');
     topbar.insertBefore(brand, toggle ? toggle.nextSibling : topbar.firstChild);
@@ -274,6 +277,9 @@ function buildMobileNav() {
       class: 'mobile-search-action',
       type: 'button',
       'aria-label': 'Search',
+      'aria-haspopup': 'dialog',
+      'aria-controls': 'mobileSearchPanel',
+      'aria-expanded': 'false',
       onClick: () => openMobileSearch(),
     }, icon('search'));
     const toggle = $('#navToggle');
@@ -285,8 +291,22 @@ function buildMobileNav() {
   }
 }
 
-function closeMobileSearch() {
+let mobileSearchPreviousFocus;
+let mobileSearchBackground = [];
+function closeMobileSearch({ restoreFocus = true } = {}) {
+  if (!document.body.classList.contains('search-open')) return;
+  const panel = $('#mobileSearchPanel');
+  if (panel?.contains(document.activeElement)) document.activeElement.blur();
   document.body.classList.remove('search-open');
+  panel?.setAttribute('role', 'search');
+  panel?.removeAttribute('aria-modal');
+  $('#mobileSearch')?.setAttribute('aria-expanded', 'false');
+  for (const [element, inert] of mobileSearchBackground) element.inert = inert;
+  mobileSearchBackground = [];
+  if (restoreFocus && mobileSearchPreviousFocus?.isConnected && mobileSearchPreviousFocus.getClientRects().length) {
+    mobileSearchPreviousFocus.focus({ preventScroll: true });
+  }
+  mobileSearchPreviousFocus = null;
 }
 
 function openMobileSearch() {
@@ -296,14 +316,20 @@ function openMobileSearch() {
     router.navigate('search');
     return;
   }
+  if (document.body.classList.contains('search-open')) { input.focus(); return; }
+  mobileSearchPreviousFocus = $('#mobileSearch');
   const current = router.current();
   input.value = current.name === 'search' && current.params && current.params.q ? current.params.q : '';
   document.body.classList.remove('nav-open');
   document.body.classList.add('search-open');
-  requestAnimationFrame(() => {
-    input.focus({ preventScroll: true });
-    try { input.setSelectionRange(input.value.length, input.value.length); } catch { /* ignore */ }
-  });
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  $('#mobileSearch')?.setAttribute('aria-expanded', 'true');
+  mobileSearchBackground = [...document.querySelectorAll('.main, #sidebar, #tabbar')].map(element => [element, element.inert]);
+  for (const [element] of mobileSearchBackground) element.inert = true;
+  // Keep focus inside the tap handler so iOS can open the software keyboard.
+  input.focus({ preventScroll: true });
+  try { input.setSelectionRange(input.value.length, input.value.length); } catch { /* ignore */ }
 }
 
 function buildMobileSearchPanel() {
@@ -331,15 +357,16 @@ function buildMobileSearchPanel() {
     id: 'mobileSearchPanel',
     class: 'mobile-search-panel',
     role: 'search',
+    'aria-label': 'Search manga',
     onSubmit: (e) => {
       e.preventDefault();
       const q = input.value.trim();
-      closeMobileSearch();
+      closeMobileSearch({ restoreFocus: false });
       if (q) router.navigate('search', { q });
       else router.navigate('search');
     },
   },
-    el('div', { class: 'mobile-search-field' },
+    el('div', { class: 'mobile-search-field', role: 'search' },
       icon('search'),
       input,
       submit,
@@ -349,8 +376,17 @@ function buildMobileSearchPanel() {
   const scrim = el('div', { id: 'mobileSearchScrim', class: 'mobile-search-scrim', onClick: () => closeMobileSearch() });
   document.body.append(scrim, form);
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeMobileSearch();
+    if (!document.body.classList.contains('search-open') || e.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeMobileSearch(); }
+    if (e.key === 'Tab') {
+      const controls = [...form.querySelectorAll('input, button')].filter(element => element.getClientRects().length && !element.disabled);
+      e.preventDefault();
+      const current = controls.indexOf(document.activeElement);
+      const next = (current + (e.shiftKey ? -1 : 1) + controls.length) % controls.length;
+      controls[next]?.focus();
+    }
   });
+  matchMedia('(min-width:761px)').addEventListener('change', () => closeMobileSearch({ restoreFocus: false }));
 }
 
 // Shared desktop destinations, arranged for one-handed phone navigation.
@@ -446,6 +482,7 @@ setupPullToRefresh();
 registerServiceWorker();
 router.onChange(dispatch);
 mountBrowserDesktop({ router, store, buildSidebar, syncNav, render: dispatch });
+mountIOSHeader({ router, store, metas });
 
 // First-run welcome / start screen (sign in with Google, continue as guest,
 // restore from backup). Show it BEFORE any main content renders so the app shell

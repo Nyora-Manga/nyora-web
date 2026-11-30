@@ -1,9 +1,11 @@
+import { icon } from '../core/ui.js';
+
 // Desktop composition only. Route handlers and native state remain shared.
 const destinations = [
   ['library', 'Library'], ['discover', 'Discover'], ['explore', 'Sources'],
   ['updates', 'Updates'], ['downloads', 'Downloads'], ['local', 'Local files'],
 ];
-const titles = Object.fromEntries([...destinations, ['history','History'], ['bookmarks','Bookmarks'], ['stats','Reading statistics'], ['settings','Settings'], ['search','Search manga'], ['browser','Source browser']]);
+const parents = { history: 'Library', bookmarks: 'Library', stats: 'Library' };
 export function mountDesktopShell({ router, store, document = globalThis.document }) {
   const sidebar = document.getElementById('sidebar');
   const topbar = document.getElementById('topbar');
@@ -39,13 +41,16 @@ export function mountDesktopShell({ router, store, document = globalThis.documen
   action.type='button';
   const label = action.querySelector('span');
   if (label) label.textContent = 'Search manga or actions';
+  action.prepend(icon('search'));
   action.setAttribute('aria-label','Search manga or actions');
   action.setAttribute('aria-haspopup','dialog');
   const sourceBrowser = node('button','btn btn-ghost desktop-browser-action','Source browser'); sourceBrowser.type='button'; sourceBrowser.onclick=()=>router.navigate('browser');
   topbar.prepend(context); topbar.append(sourceBrowser,action);
   const update = () => {
     const route = router.current().name;
-    context.textContent = titles[route] || 'Nyora';
+    // History, Bookmarks and Stats highlight Library in the sidebar, so the
+    // crumb names that parent. Everywhere else the serif title already says it.
+    context.textContent = parents[route] || '';
     sourceBrowser.hidden = route !== 'explore';
     const libraryRoute = ['history','bookmarks','stats'].includes(route);
     if (libraryRoute) { const item=nav.querySelector('[data-route="library"]'); item?.classList.add('active'); item?.setAttribute('aria-current','page'); }

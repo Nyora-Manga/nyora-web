@@ -67,7 +67,7 @@ function buildStorageStrip() {
   const clearAll = btn('Delete all', {
     variant: 'ghost', class: 'btn-sm btn-danger', icon: 'trash',
     onClick: async () => {
-      if (!(await confirmDialog('Delete every download, including offline files?'))) return;
+      if (!(await confirmDialog('Delete every download and its offline files from this browser? This cannot be undone.', { title: 'Delete all downloads', confirmLabel: 'Delete downloads', danger: true }))) return;
       const res = await downloads.clearAll();
       toast(res.removed ? `Deleted ${res.removed}` : 'Nothing to delete');
     },
@@ -173,7 +173,13 @@ function paintQueue(view, host) {
       const active = rows.filter((job) => ACTIVE.has(job.status));
       if (status === 'RUNNING' || !rows.some((job) => job.status === 'RUNNING')) {
         // Awaited in place: platform.mutate is the only wrapper this mutation gets.
-        actions.push(control(`Cancel all (${active.length})`, 'cancel-all', async () => await downloads.cancelAll(), () => toast('Downloads cancelled')));
+        // A declined confirmation is marked, so an engine whose cancelAll returns nothing still toasts.
+        const declined = Symbol('declined');
+        actions.push(control(`Cancel all (${active.length})`, 'cancel-all', async () => {
+          const n = active.length;
+          if (!(await confirmDialog(`Cancel ${n} queued download${n === 1 ? '' : 's'}? Finished chapters are kept.`, { title: 'Cancel downloads', confirmLabel: 'Cancel downloads', cancelLabel: 'Keep downloading', danger: true }))) return declined;
+          return await downloads.cancelAll();
+        }, (result) => { if (result !== declined) toast('Downloads cancelled'); }));
       }
     }
     if (status === 'COMPLETED' && group.filter((job) => job.offline).length > 1) {

@@ -109,7 +109,7 @@ function paint(body, clearBtn, search) {
   if (!rows.length) {
     if (clearBtn) clearBtn.style.display = 'none';
     if (search) search.style.display = 'none';
-    body.replaceChildren(emptyState('No reading history yet — open a chapter and it shows up here.'));
+    body.replaceChildren(emptyState('No reading history yet — Open a chapter and it shows up here.'));
     return;
   }
 
@@ -268,7 +268,7 @@ function openDetails(row) {
     }
     router.navigate('details', { sid, url });
   } catch (err) {
-    toast(`This source isn't available right now — open it from Explore to read.`);
+    toast(`Couldn't open this entry: ${(err && err.message) || err}`);
   }
 }
 
@@ -288,7 +288,7 @@ function resumeReading(row) {
     if (Number.isFinite(page) && page > 0) params.page = page;
     router.navigate('reader', params);
   } catch (err) {
-    toast(`This source isn't available right now — open it from Explore to read.`);
+    toast(`Couldn't resume this entry: ${(err && err.message) || err}`);
   }
 }
 
@@ -308,7 +308,7 @@ async function removeRow(row, body, clearBtn, search) {
 }
 
 async function clearAll(body, clearBtn, search) {
-  const ok = await confirmDialog('Clear your entire reading history? This cannot be undone.');
+  const ok = await confirmDialog('Clear your entire reading history? This cannot be undone.', { title: 'Clear history', confirmLabel: 'Clear history', danger: true });
   if (!ok) return;
   try {
     await platform.mutate(() => library.clearHistory());

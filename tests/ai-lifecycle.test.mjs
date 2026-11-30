@@ -130,3 +130,16 @@ test('translation skips obsolete queued pages before decoding or loading models'
   assert.equal(e.reads.length,0);assert.equal(e.instances.length,0);
   e.context.stop();
 });
+
+test('read-aloud original OCR bypasses translation and reuses the OCR cache', async () => {
+  const e = await engine('translate');
+  e.context.translateBatch = () => { throw new Error('Original read-aloud must not translate'); };
+  const result = e.context.run('blob:original-speech', { ocrOnly: true, source: 'en' });
+  await until(() => e.instances[0]?.messages.some(m => m.type === 'page'));
+  const job = e.instances[0].messages.find(m => m.type === 'page');
+  e.instances[0].onmessage({ data: { type: 'page-result', id: job.id, blocks: [{ text: 'Original dialogue', x: 0, y: 0, w: 100, h: 50 }] } });
+  assert.equal((await result).texts[0], 'Original dialogue');
+  assert.equal((await e.context.run('blob:original-speech', { ocrOnly: true, source: 'en' })).texts[0], 'Original dialogue');
+  assert.equal(e.reads.length, 1);
+  e.context.stop();
+});

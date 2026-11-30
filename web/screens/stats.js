@@ -11,6 +11,7 @@
 // is 0 AND no sources. Only real numbers from stats() are shown — no estimates.
 
 import library from '../core/library.js';
+import { sourceDisplayName } from '../core/api.js';
 import {
   el, emptyState, errorBox, sectionHeader, icon, chip, btn,
 } from '../core/ui.js';
@@ -54,7 +55,7 @@ function load(body) {
   // bySource is the canonical leaderboard ([{sourceName, count}], sorted desc).
   const sources = (Array.isArray(stats.bySource) ? stats.bySource
     : (Array.isArray(stats.topSources) ? stats.topSources : []))
-    .map((s) => ({ name: sourceName(s), count: num(s.count) }))
+    .map((s) => ({ name: sourceDisplayName(sourceName(s)), count: num(s.count) }))
     .filter((s) => s.count > 0);
   const sourceCount = sources.length;
 
@@ -63,7 +64,7 @@ function load(body) {
 
   if (!hasAny) {
     body.replaceChildren(
-      emptyState('No statistics yet — start reading and your stats will gather here.'),
+      emptyState('No statistics yet — Start reading and your stats will gather here.'),
     );
     return;
   }
@@ -73,10 +74,10 @@ function load(body) {
   // ---- Headline counters --------------------------------------------------
   body.appendChild(
     el('div', { class: 'stat-grid' },
-      statCard('history', totalChapters, 'Chapters read'),
+      statCard('history', totalChapters, totalChapters === 1 ? 'Chapter read' : 'Chapters read'),
       statCard('library', distinctManga, 'Manga'),
-      statCard('heart', favouritesCount, 'Favourites'),
-      statCard('globe', sourceCount, 'Sources'),
+      statCard('heart', favouritesCount, 'In library'),
+      statCard('globe', sourceCount, sourceCount === 1 ? 'Source' : 'Sources'),
     ),
   );
 
@@ -90,7 +91,7 @@ function load(body) {
     }
 
     body.append(
-      sectionHeader('By Source'),
+      sectionHeader('By source'),
       list,
     );
   }

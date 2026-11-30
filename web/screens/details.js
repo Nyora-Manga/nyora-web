@@ -106,7 +106,7 @@ export function render(view, params) {
     const cachedTitle = clean(hint.title) || clean(params && params.title) || 'Unknown title';
     const cachedCover = proxyImage(hint.largeCoverUrl || hint.coverUrl || '');
     const friendlyMsg = isSourceErr
-      ? `This source isn't available right now. Open it from Explore to read, or try again later.`
+      ? `This source isn't available right now. Open it from Sources to read, or try again later.`
       : errMsg;
     const nodes = [backOverlayBar()];
     if (isSourceErr && cachedCover) {
@@ -224,13 +224,16 @@ function buildDetails(view, sid, url, manga, chapters, params) {
   mountCover(0);
   if (nsfw) coverWrap.appendChild(el('span', { class: 'badge nsfw' }, '18+'));
 
-  const metaChips = [];
+  // Status, chapter count, rating and content rating read as one line of
+  // metadata; only the genres stay as chips because tapping one searches it.
+  const sentence = (s) => { const t = String(s).replace(/_/g, ' ').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const metaBits = [];
   const state = clean(manga.state);
-  if (state) metaChips.push(chip(state.replace(/_/g, ' '), { active: true }));
-  metaChips.push(chip(`${chapters.length} ${chapters.length === 1 ? 'chapter' : 'chapters'}`));
-  if (typeof manga.rating === 'number' && manga.rating > 0) metaChips.push(chip(fmt.rating(manga.rating)));
+  if (state) metaBits.push(sentence(state));
+  metaBits.push(`${chapters.length.toLocaleString()} ${chapters.length === 1 ? 'chapter' : 'chapters'}`);
+  if (typeof manga.rating === 'number' && manga.rating > 0) metaBits.push(`Rated ${fmt.rating(manga.rating)}`);
   const cr = clean(manga.contentRating);
-  if (cr && cr !== 'SAFE') metaChips.push(chip(cr, { nsfw }));
+  if (cr && cr !== 'SAFE') metaBits.push(sentence(cr));
 
   const favBtn = btn('Favourite', { variant: 'ghost', icon: 'heart' });
   let favourited = library.isFavourite(mangaId);
@@ -287,13 +290,13 @@ function buildDetails(view, sid, url, manga, chapters, params) {
       el('div', { class: 'd2-titlebox' },
         el('h1', { class: 'd2-title', title }, title),
         authors ? el('p', { class: 'd2-authors' }, authors) : null,
-        el('div', { class: 'd2-meta' }, ...metaChips),
+        el('p', { class: 'd2-meta' + (nsfw ? ' is-nsfw' : '') }, metaBits.join(' · ')),
       ),
     ),
     el('div', { class: 'd2-actions' }, cta, favBtn),
     el('div', { class: 'd2-actions d2-actions-sub' },
       downloadAllBtn,
-      iconBtn('folder', () => openCategories(manga, mangaId), 'Add to category'),
+      iconBtn('folder', () => openCategories(manga, mangaId), 'Add to collection'),
       tracking.connectedTrackers().length
         ? iconBtn('bookmark', () => {
           const lu = lastReadChapterUrl(mangaId, readingOrder);
@@ -352,7 +355,7 @@ function buildDetails(view, sid, url, manga, chapters, params) {
     const visible = readingOrder.filter(inBranch);
     const unread = visible.filter((c) => !isRead(c)).length;
     countEl.textContent = query ? `${list.length} matching · ${readingOrder.length} chapters` : `${visible.length} chapters · ${unread} unread`;
-    if (!list.length) { listHost.appendChild(emptyState(query ? 'No chapters match this search and filter.' : state2.filter === 'unread' ? 'All caught up.' : 'Nothing here.')); return; }
+    if (!list.length) { listHost.appendChild(emptyState(query ? 'No chapters match this search and filter.' : state2.filter === 'unread' ? 'All caught up.' : state2.filter === 'downloaded' ? 'No downloaded chapters yet.' : 'No chapters match this filter.')); return; }
     for (const c of list) {
       const oldestIdx = readingOrder.length - 1 - readingOrder.indexOf(c);
       listHost.appendChild(buildChapterRow(ctx, c, oldestIdx));
@@ -666,7 +669,7 @@ function lastReadChapterUrl(mangaId, readingOrder) {
 async function openCategories(manga, mangaId) {
   const body = el('div', { class: 'list' });
   modal({
-    title: 'Add to category',
+    title: 'Add to collection',
     body,
     actions: [{ label: 'Done', primary: true }],
   });
@@ -681,7 +684,7 @@ async function openCategories(manga, mangaId) {
       cats = library.categories();
       assigned = library.categoriesForManga(mangaId);
     } catch (e) {
-      body.replaceChildren(errorBox(e && e.message ? e.message : 'Failed to load categories.'));
+      body.replaceChildren(errorBox(e && e.message ? e.message : 'Couldn’t load your collections.'));
       return;
     }
     const list = (cats && cats.categories) || [];
@@ -689,7 +692,7 @@ async function openCategories(manga, mangaId) {
 
     const rows = el('div', { class: 'list' });
     if (!list.length) {
-      rows.appendChild(emptyState('No categories yet. Create one below.'));
+      rows.appendChild(emptyState('No collections yet. Create one below.'));
     } else {
       for (const cat of list) {
         const isOn = assignedIds.has(cat.id);
@@ -713,12 +716,12 @@ async function openCategories(manga, mangaId) {
       }
     }
 
-    const input = el('input', { class: 'field', type: 'text', placeholder: 'New category name' });
+    const input = el('input', { class: 'field', type: 'text', placeholder: 'New collection name' });
     const createBtn = btn('Create', {
       variant: 'accent', icon: 'plus',
       onClick: async () => {
         const name = input.value.trim();
-        if (!name) { toast('Enter a category name'); return; }
+        if (!name) { toast('Enter a collection name'); return; }
         try {
           const res = await platform.mutate(() => library.createCategory(name));
           if (res && res.id) await platform.mutate(() => library.addToCategory({ mangaId, categoryId: res.id }));
@@ -818,7 +821,7 @@ function openTracking(manga, mangaId, title, currentChapter = 0) {
     const picker = el('div', { class: 'list' });
     picker.appendChild(btn('Back', { variant: 'ghost', icon: 'back', onClick: () => refresh() }));
     if (!results.length) {
-      picker.appendChild(emptyState(`No matches — nothing on ${t.name} matched “${title}”.`, 'search'));
+      picker.appendChild(emptyState(`No matches — Nothing on ${t.name} matched “${title}”.`, 'search'));
     } else {
       for (const r of results.slice(0, 10)) {
         const pick = el('div', { class: 'row-item', style: { cursor: 'pointer' } },

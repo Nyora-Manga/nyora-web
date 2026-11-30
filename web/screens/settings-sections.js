@@ -11,7 +11,7 @@ import { field, settingRow } from './settings-ui.js';
 
 // Each section's sub-line on the Settings hub and the function that builds its page.
 export const sections = {
-  downloads: { sub: 'Format, concurrency and offline storage', build: buildDownloads },
+  downloads: { sub: 'Format, parallel downloads and offline storage', build: buildDownloads },
   sync: { sub: 'Account, sync and restore', build: buildSync },
   tracking: { sub: 'AniList, MyAnimeList and MangaBaka', build: buildTracking },
   backup: { sub: 'Export, import and clear data', build: buildBackupData },
@@ -64,7 +64,7 @@ function buildDownloads() {
   };
   refresh();
   const clearDone = btn('Clear finished', { variant: 'ghost', class: 'btn-sm', icon: 'trash', onClick: async () => { const r = await downloads.clearCompleted(); toast(r.removed ? `Cleared ${r.removed}` : 'Nothing to clear'); refresh(); } });
-  const delAll = btn('Delete all', { variant: 'ghost', class: 'btn-sm btn-danger', icon: 'trash', onClick: async () => { if (!(await confirmDialog('Delete every download, including offline files?'))) return; const r = await downloads.clearAll(); toast(r.removed ? `Deleted ${r.removed}` : 'Nothing to delete'); refresh(); } });
+  const delAll = btn('Delete all', { variant: 'ghost', class: 'btn-sm btn-danger', icon: 'trash', onClick: async () => { if (!(await confirmDialog('Delete every download and its offline files from this browser? This cannot be undone.', { title: 'Delete all downloads', confirmLabel: 'Delete downloads', danger: true }))) return; const r = await downloads.clearAll(); toast(r.removed ? `Deleted ${r.removed}` : 'Nothing to delete'); refresh(); } });
   section.append(el('div', { class: 'setting-row' },
     el('div', { class: 'row-main' }, el('div', { class: 'name' }, 'Offline storage'), usage),
     el('div', { class: 'row-actions' }, clearDone, delAll),
@@ -77,7 +77,7 @@ function buildBackupData() {
   const section = el('section', { class: 'settings-section' });
   section.append(el('h2', null, 'Backup'));
   section.append(el('p', { class: 'hint', style: { lineHeight: '1.6', margin: '0 0 12px' } },
-    'Web-only format (.json) — NOT compatible with backups from the other Nyora apps. ',
+    'Exports a web-only .json file that the other Nyora apps cannot import. ',
     'To move your library between devices, sign in to the same account under ',
     el('a', {
       href: '#/settings?s=sync',
@@ -102,8 +102,8 @@ function buildBackupData() {
   const importBtn = btn('Import', { icon: 'update', onClick: () => fileInput.click() });
   section.append(el('div', { class: 'row' }, exportBtn, importBtn, fileInput));
   section.append(el('h2', { style: { marginTop: '28px' } }, 'Data'));
-  section.append(settingRow('Clear history', 'Favourites kept.', btn('Clear', { variant: 'ghost', onClick: async () => { if (await confirmDialog('Clear history?')) { library.clearHistory(); toast('Cleared'); } } })));
-  section.append(settingRow('Erase everything', 'Permanent.', btn('Erase', { variant: 'ghost', class: 'btn-danger', onClick: async () => { if (await confirmDialog('Erase all?')) { library.clearAll(); toast('Erased'); } } })));
+  section.append(settingRow('Clear history', 'Removes your reading history from this browser. Your library, bookmarks and downloads are kept.', btn('Clear', { variant: 'ghost', class: 'btn-danger', onClick: async () => { if (await confirmDialog('Clear your entire reading history? This cannot be undone.', { title: 'Clear history', confirmLabel: 'Clear history', danger: true })) { library.clearHistory(); toast('History cleared'); } } })));
+  section.append(settingRow('Erase everything', 'Removes your library, reading history, bookmarks and collections from this browser. This cannot be undone.', btn('Erase', { variant: 'ghost', class: 'btn-danger', onClick: async () => { if (await confirmDialog('Erase your library, reading history, bookmarks and collections from this browser? This cannot be undone.', { title: 'Erase everything', confirmLabel: 'Erase everything', danger: true })) { library.clearAll(); toast('Everything erased'); } } })));
   return section;
 }
 
@@ -111,7 +111,7 @@ function buildSync() {
     const section=el('section',{class:'settings-section desktop-sync'}),status=el('p',{class:'desktop-sync-status',role:'status'});
     async function run(action){for(const button of section.querySelectorAll('button'))button.disabled=true;status.textContent='Working…';try{await action();await draw();}catch(error){status.textContent=error.message;for(const button of section.querySelectorAll('button'))button.disabled=false;}}
     async function draw(){const account=sync.status();section.replaceChildren(el('p',{class:'desktop-sync-intro'},account.isAuthenticated?'Merge your library with your account whenever you choose.':'Sign in to sync your library across devices.'),status);status.textContent='';
-      const note=el('p',{class:'desktop-sync-note'},'Your library syncs across devices. Offline files and website sessions stay in this browser.');
+      const note=el('p',{class:'desktop-sync-note'},'Offline files and website sessions are not synced. They stay in this browser.');
       if(account.isAuthenticated){section.append(el('p',{class:'desktop-sync-account'},'Signed in as '+account.email),el('div',{class:'desktop-sync-actions'},btn('Merge and sync',{variant:'accent',onClick:()=>run(async()=>{await sync.syncNow();toast('Library synced');})}),btn('Sign out',{variant:'ghost',onClick:()=>run(()=>sync.signOut())})),note);return;}
       const email=el('input',{class:'input',type:'email',autocomplete:'email',placeholder:'Email','aria-label':'Email',required:true}),password=el('input',{class:'input',type:'password',autocomplete:'current-password',placeholder:'Password','aria-label':'Password',required:true});
       const form=el('form',{class:'desktop-sync-form'},field('Email',email),field('Password',password),el('div',{class:'desktop-sync-actions'},btn('Sign in',{type:'submit',variant:'accent'}),btn('Create account',{variant:'ghost',onClick:()=>{if(form.reportValidity())run(async()=>{try{await sync.registerAndMigrate(email.value.trim(),password.value);}finally{password.value='';}});}})));
@@ -147,7 +147,7 @@ function buildAdvanced() {
       usage.textContent = `${((est.usage || 0) / 1024 / 1024).toFixed(0)} MB used of ${((est.quota || 0) / 1024 / 1024 / 1024).toFixed(1)} GB`;
     } catch { usage.textContent = 'Unavailable'; }
     try {
-      persistState.textContent = (await navigator.storage.persisted()) ? 'Protected from eviction' : 'Best-effort (may be evicted)';
+      persistState.textContent = (await navigator.storage.persisted()) ? 'Protected. The browser will not clear it automatically.' : 'Not protected. The browser may clear it when space runs low.';
     } catch { persistState.textContent = 'Unavailable'; }
   })();
   section.append(settingRow('Storage used', usage, null));
@@ -157,7 +157,7 @@ function buildAdvanced() {
       onClick: async () => {
         try {
           const ok = await navigator.storage.persist();
-          persistState.textContent = ok ? 'Protected from eviction' : 'Best-effort (may be evicted)';
+          persistState.textContent = ok ? 'Protected. The browser will not clear it automatically.' : 'Not protected. The browser may clear it when space runs low.';
           toast(ok ? 'Storage protected' : 'Browser declined — keep using the app and try again');
         } catch { toast('Not supported here'); }
       },
@@ -198,7 +198,7 @@ function buildAdvanced() {
     btn('Reset', {
       variant: 'ghost', class: 'btn-danger',
       onClick: async () => {
-        if (!(await confirmDialog('Reset all settings to defaults?'))) return;
+        if (!(await confirmDialog('Reset every setting to its default? Your library, history and bookmarks are kept.', { title: 'Reset all settings', confirmLabel: 'Reset settings', danger: true }))) return;
         try { localStorage.removeItem('nyora.prefs'); location.reload(); } catch { toast('Could not reset'); }
       },
     })));
@@ -224,10 +224,10 @@ function buildTracking() {
   const section = el('section', { class: 'settings-section' });
   const rerender = () => section.replaceWith(buildTracking());
   section.append(el('p', { class: 'exp-hint' },
-    'Connect any of these services — you can enable several at once, and each linked '
-    + 'manga scrobbles to all of them once per chapter as you read. Use the toggle to '
-    + 'pause a service without signing out; link/change status per manga from a title’s '
-    + 'Tracking button. Tokens are stored on this device.'));
+    'Connect one or more services. Each linked title reports your progress to all of '
+    + 'them once per chapter. A service’s toggle pauses it without signing out. Link a '
+    + 'title, or change its status, from the Tracking button on its page. Sign-in tokens '
+    + 'stay on this device.'));
   for (const t of tracking.TRACKERS) section.append(trackerRow(t, rerender));
   return section;
 }
@@ -284,7 +284,7 @@ function openPasswordLogin(t, refresh) {
   const errLine = el('div', {
     style: { color: 'var(--danger, #ef5350)', fontSize: '12.5px', minHeight: '15px', margin: '-8px 0 12px' },
   });
-  const loginBtn = btn('Log in', { variant: 'accent' });
+  const loginBtn = btn('Sign in', { variant: 'accent' });
   loginBtn.style.width = '100%';
 
   const body = el('div', {},
@@ -312,10 +312,10 @@ function openPasswordLogin(t, refresh) {
       toast(`${t.name} connected`);
       refresh();
     } catch (e) {
-      errLine.textContent = (e && e.message) || 'Login failed — check your email and password.';
+      errLine.textContent = (e && e.message) || `Couldn't sign in to ${t.name}. Try again.`;
       busy = false;
       loginBtn.disabled = email.disabled = pass.disabled = false;
-      loginBtn.replaceChildren(el('span', null, 'Log in'));
+      loginBtn.replaceChildren(el('span', null, 'Sign in'));
     }
   }
   loginBtn.addEventListener('click', submit);

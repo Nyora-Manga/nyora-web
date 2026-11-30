@@ -1,7 +1,7 @@
 // core/ui.js — DOM helpers, the design-system widgets, inline icons, modals,
 // toasts and small formatters shared by every screen.
 
-import { api } from './api.js';
+import { api, sourceDisplayName } from './api.js';
 import { store, resolveAccent, detectBrowserAccent } from './store.js';
 import library from './library.js';
 import { platform } from './platform.js';
@@ -524,6 +524,7 @@ const ICON_PATHS = {
   filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 10.6a3 3 0 0 0 4.2 4.2"/><path d="M9.9 4.2A10.9 10.9 0 0 1 12 4c6 0 10 7 10 7a17.8 17.8 0 0 1-3.3 3.9M6.6 6.6A17.6 17.6 0 0 0 2 11s4 7 10 7a10.7 10.7 0 0 0 3.4-.6"/>',
+  volume: '<path d="M11 4 6 8H3v8h3l5 4zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
   play: '<path d="M7 5v14l11-7z"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
   minus: '<path d="M5 12h14"/>',
@@ -698,7 +699,7 @@ export function emptyState(msg, iconName) {
 }
 
 export function errorBox(msg) {
-  return el('div', { class: 'error-box' }, el('span', null, msg || 'Something went wrong.'));
+  return el('div', { class: 'error-box' }, el('span', null, msg || 'This couldn’t be loaded. Try again.'));
 }
 
 // ---- stepper : a pill-shaped −/value/+ number control ------------------
@@ -856,8 +857,8 @@ export function card(manga, onClick) {
   const openButton = node.querySelector('.card-open');
   if (onClick) openButton.addEventListener('click', () => onClick(manga));
   const source = manga.source;
-  const sourceLabel = typeof source === 'string' ? source : source?.title || source?.name || source?.id;
-  if (sourceLabel) openButton.appendChild(el('span', { class: 'card-source', title: String(sourceLabel).replace(/^data:/, '') }, String(sourceLabel).replace(/^data:/, '')));
+  const sourceLabel = sourceDisplayName(source);
+  if (sourceLabel) openButton.appendChild(el('span', { class: 'card-source', title: sourceLabel }, sourceLabel));
   // Long-press / right-click → Material action menu (replaces the native one).
   const getCardActions = () => {
     const fav = library.isFavourite(manga.id);
@@ -865,12 +866,12 @@ export function card(manga, onClick) {
       onClick ? { icon: 'book', label: 'Open', onClick: () => onClick(manga) } : null,
       {
         icon: 'heart',
-        label: fav ? 'Remove from favourites' : 'Add to favourites',
+        label: fav ? 'Remove from library' : 'Add to library',
         onClick: async () => {
           try {
             await platform.mutate(() => library.toggleFavourite(manga));
-            toast(fav ? 'Removed from favourites' : 'Added to favourites');
-          } catch { toast('Could not update favourites'); }
+            toast(fav ? 'Removed from library' : 'Added to library');
+          } catch { toast('Couldn’t update your library'); }
         },
       },
       {
@@ -939,6 +940,7 @@ export function modal({ title, body, actions } = {}) {
     btn(a.label, {
       primary: a.primary,
       variant: a.variant,
+      class: a.class,
       onClick: async () => {
         let keep;
         try { keep = a.onClick && (await a.onClick()) === false; }
@@ -996,7 +998,9 @@ export function modal({ title, body, actions } = {}) {
   return close;
 }
 
-export function confirmDialog(msg) {
+// opts: { title, confirmLabel, cancelLabel, danger }. Callers name the action so
+// the button reads "Clear history", never a bare "Confirm".
+export function confirmDialog(msg, opts = {}) {
   return new Promise((resolve) => {
     let settled = false;
     const done = (v) => {
@@ -1004,12 +1008,15 @@ export function confirmDialog(msg) {
       settled = true;
       resolve(v);
     };
+    const confirmLabel = opts.confirmLabel || 'Confirm';
     const close = modal({
-      title: 'Confirm',
+      title: opts.title || confirmLabel,
       body: el('p', { class: 'desc' }, msg),
       actions: [
-        { label: 'Cancel', variant: 'ghost', onClick: () => done(false) },
-        { label: 'Confirm', primary: true, onClick: () => done(true) },
+        { label: opts.cancelLabel || 'Cancel', variant: 'ghost', onClick: () => done(false) },
+        opts.danger
+          ? { label: confirmLabel, variant: 'ghost', class: 'btn-danger', onClick: () => done(true) }
+          : { label: confirmLabel, primary: true, onClick: () => done(true) },
       ],
     });
     // If the user dismisses via Escape/backdrop, resolve false on next tick.

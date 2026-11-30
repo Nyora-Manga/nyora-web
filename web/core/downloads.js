@@ -270,7 +270,7 @@ async function fetchImage(page, signal) {
     if (signal.aborted) throw abortError();
     try {
       const res = await fetch(src, { signal, cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`The page server returned HTTP ${res.status}`);
       const buf = new Uint8Array(await res.arrayBuffer());
       if (!buf.length) throw new Error('empty response');
       return { data: buf, ext: extFromType(res.headers.get('content-type'), page.url) };

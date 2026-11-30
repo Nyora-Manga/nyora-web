@@ -7,6 +7,7 @@
 //           current() -> {name, params}; back(); start(routesMap, defaultName).
 
 import { prefDefaults, readPrefs, writePrefs, commitPrefs, readMangaCache, writeMangaCache } from './prefs-storage.js';
+import { resolveInterfaceLayout } from './interface-layout.js';
 
 const WALLPAPER_ACCENT = 'wallpaper';
 const LEGACY_AUTO_ACCENT = 'auto';
@@ -14,10 +15,12 @@ const LEGACY_AUTO_ACCENT = 'auto';
 // Shared named colour-scheme set (ported from nyora-android). Each scheme carries
 // both a light and a dark primary — the active appearance (LIGHT/DARK) selects
 // which one is used as the Material accent. The `sec` (dark secondary) tone draws
-// the two preview bars on each card. Default = Sakura (see DEFAULT_PREFS).
+// the two preview bars on each card. Default = Rose (see DEFAULT_PREFS), the
+// accent of the editorial design system shared with Nyora Anime.
 export const COLOR_SCHEMES = [
   // Dynamic/wallpaper accent removed on web — browsers rarely expose a usable
-  // OS accent, so it silently did nothing. Sakura is the default instead.
+  // OS accent, so it silently did nothing. Rose is the default instead.
+  { id: 'rose', name: 'Rose', light: '#98515E', dark: '#F1CCC6', sec: '#D9C6B5' },
   { id: 'totoro', name: 'Totoro', light: '#3C6090', dark: '#A6C8FF', sec: '#BCC7DC' },
   { id: 'miku', name: 'Miku', light: '#00696D', dark: '#6FDDE2', sec: '#A6CECF' },
   { id: 'asuka', name: 'Asuka', light: '#904A40', dark: '#FFB4A8', sec: '#E7BDB6' },
@@ -30,17 +33,18 @@ export const COLOR_SCHEMES = [
   { id: 'yuki', name: 'Yuki', light: '#43474A', dark: '#FFFFFF', sec: '#C6C6C9' },
 ];
 
-/** Look up a scheme by id. Unknown/legacy values fall back to the default (Sakura). */
+/** Look up a scheme by id. Unknown/legacy values fall back to the default (Rose). */
 export function schemeById(id) {
   return COLOR_SCHEMES.find((s) => s.id === id)
-    || COLOR_SCHEMES.find((s) => s.id === 'sakura')
+    || COLOR_SCHEMES.find((s) => s.id === 'rose')
     || COLOR_SCHEMES[0];
 }
-const FALLBACK_ACCENT = '#6366f1'; // Matches the CSS default --accent; used when the OS/browser exposes no accent (e.g. most mobile browsers) instead of a stray green.
+const FALLBACK_ACCENT = '#F1CCC6'; // Matches the CSS default --accent; used when the OS/browser exposes no accent (e.g. most mobile browsers) instead of a stray green.
 
 const DEFAULT_PREFS = {
+  interfaceLayout: 'AUTO', // 'AUTO' | 'STANDARD' | 'IOS_GLASS'
   appearance: 'DARK', // 'DARK' | 'LIGHT' | 'SYSTEM'
-  accent: 'sakura',
+  accent: 'rose',
   gridSize: 'M',        // cover grid density: 'S' | 'M' | 'L'
   showCardTitles: true, // titles under covers in grids
   reduceMotion: false,  // dampen page/app animations
@@ -123,9 +127,9 @@ export function resolveAccent(pref, theme) {
   if (scheme) return theme === 'LIGHT' ? scheme.light : scheme.dark;
   // Legacy raw hex saved by an older build — keep honouring it.
   if (pref && /^#[0-9a-fA-F]{6}$/.test(pref)) return pref;
-  // 'wallpaper' / 'auto' / anything unknown -> default Sakura.
-  const sakura = COLOR_SCHEMES.find((s) => s.id === 'sakura');
-  return sakura ? (theme === 'LIGHT' ? sakura.light : sakura.dark) : FALLBACK_ACCENT;
+  // 'wallpaper' / 'auto' / anything unknown -> default Rose.
+  const rose = COLOR_SCHEMES.find((s) => s.id === 'rose');
+  return rose ? (theme === 'LIGHT' ? rose.light : rose.dark) : FALLBACK_ACCENT;
 }
 
 // ---- deep helpers ------------------------------------------------------
@@ -264,6 +268,7 @@ function createStore() {
   /** Toggle body/root data-theme + set the --accent CSS variable. */
   function applyTheme() {
     const root = document.documentElement;
+    root.dataset.uiLayout = resolveInterfaceLayout(prefs.interfaceLayout);
     // SYSTEM follows the OS; a change listener below re-applies live.
     const theme = prefs.appearance === 'SYSTEM'
       ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'LIGHT' : 'DARK')
@@ -285,10 +290,10 @@ function createStore() {
     const accent = resolveAccent(prefs.accent, theme);
     root.style.setProperty('--accent', accent);
     
-    // Calculate contrast for --on-accent
+    // Text on an accent fill: ink on a pale accent, canvas on a deep one.
     const rgb = hexToRgb(accent);
     const brightness = (rgb.r * 299 + rgb.g * 587 + rgb.b * 114) / 1000;
-    const onAccent = brightness > 180 ? '#000000' : '#ffffff';
+    const onAccent = brightness > 180 ? '#241C1B' : '#FFFAF4';
     root.style.setProperty('--on-accent', onAccent);
 
     // theme-color for mobile browser chrome / PWA. <meta> can't use var(), so

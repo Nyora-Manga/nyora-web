@@ -136,6 +136,12 @@ Nyora Web is **free, ad-free, with no tracking, and no account needed to read**.
 
 ### Themes & Personalisation
 
+On iPhone and iPad, the Automatic layout uses **Glass**: a floating tab bar,
+translucent navigation, large headings, and grouped settings. Choose Automatic,
+Standard, or Glass in **Settings → Appearance → Layout**. The layout supports
+light and dark themes, reduced motion, reduced transparency, and the background
+blur preference. It is a web implementation inspired by Liquid Glass.
+
 Beyond per-title reading settings, Nyora Web exposes its appearance and behaviour through the in-app **Settings** screen (shown in the screenshots above), letting you tailor the reader and library experience to your taste. Because preferences are part of the synced profile, the choices you make carry across devices when you are signed in.
 
 ## Capability Matrix
@@ -271,6 +277,12 @@ cd web && python3 -m http.server 3000   # → http://127.0.0.1:3000
 ```
 
 Use `127.0.0.1:3000` for local development. Any static host works in production — a plain web server, Cloudflare Pages, and similar.
+
+With a local manga helper running on `127.0.0.1:8788`, run `npm run build`
+and `npm run dev` instead. The preview serves the app on `127.0.0.1:3000`,
+proxies manga requests to the helper, and provides local catalogue sessions.
+Its environment override applies only to the local preview; production helper
+settings in `web/env.js` stay unchanged.
 
 ### Point it at a helper
 
@@ -488,6 +500,12 @@ Japanese). Images remain on-device; translation sends recognized text to the
 configured translation services. Models need downloading before offline use,
 and text translation needs a network connection.
 
+Translated blocks automatically approximate the original lettering's weight,
+italic slant, colour, and size. Clear angled or tapered text retains its text
+plane as the reader resizes. Estimates run on-device without extra model
+downloads. Ambiguous artwork uses the standard overlay; exact fonts and mixed
+emphasis within a sentence are not reconstructed.
+
 Picked files and their per-book position/settings remain available in the current
 tab. Reloading requires reopening the book. Temporary file URLs are revoked on
 reader exit and are excluded from cloud history and bookmarks.
@@ -498,3 +516,19 @@ server URL; `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH` optionally select an existin
 Playwright module and browser binary. The browser test substitutes the file
 picker, inference workers, and translation service; it exercises real file
 decoding, reader controls, AI orchestration, overlays, and resource cleanup.
+
+`npm run test:lettering` checks real rendered lettering and perspective overlays
+against `web/` on port 8899; set `IOS_BROWSER=webkit` to repeat in WebKit.
+`npm run test:translation-live` exercises actual model downloads, OCR, and text
+translation through the built reader on port 3000. It uses a synthetic page and
+fixture catalogue, but does not mock inference or translation. It requires a
+network connection; set `NYORA_TRANSLATION_SOURCE=en` for the tilted English
+fixture (Japanese is the default).
+
+### Reader read-aloud
+
+Open the speaker button in the reader, choose **Prepare page**, then **Play**. Read-aloud uses the translated text when translation is enabled and the original OCR text otherwise. Choose a device voice and speed, pause/resume, skip bubbles, or select a bubble in the transcript. The current bubble is outlined on the page. **Continue through this chapter** advances pages automatically; manual navigation and hiding or leaving the reader stop speech.
+
+Preparing the first page can download the existing OCR models. Speech uses browser/device voices without an additional Nyora TTS model; voice quality and language availability depend on the device. Bubble order is estimated geometrically, and complex panel layouts can need manual skipping. Keep the app open while listening.
+
+Run `npm run test:speech` for the Chrome integration check, or `IOS_BROWSER=webkit npm run test:speech` for WebKit. These use simulated speech and OCR; native voices require a device check.

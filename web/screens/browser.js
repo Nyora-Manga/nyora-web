@@ -66,7 +66,7 @@ async function loadSources(host) {
   }
   const installed = sources.filter((s) => s.isInstalled);
   if (!installed.length) {
-    host.replaceChildren(emptyState('No installed sources yet — install some from Explore.'));
+    host.replaceChildren(emptyState('No installed sources yet — Add some from Sources.'));
     return;
   }
   installed.sort((a, b) => (a.name || '').localeCompare(b.name || ''));

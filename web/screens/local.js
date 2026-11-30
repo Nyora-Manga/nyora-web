@@ -15,7 +15,7 @@ import { createLocalReader } from '../core/local-reader.js';
 import { unzipImages } from '../core/zip.js';
 
 export const meta = {
-  title: 'Local',
+  title: 'Local files',
   nav: true,
   icon: 'folder',
   order: 50,
@@ -35,7 +35,7 @@ export function render(view, _params) {
   const chooseBtn = btn('Choose Folder', {
     variant: 'accent', icon: 'folder', onClick: () => choose(view, body),
   });
-  const header = sectionHeader('Local', chooseBtn);
+  const header = sectionHeader('Local files', chooseBtn);
   const body = el('div', { class: 'local-body' });
   view.append(header, body);
 
@@ -76,7 +76,7 @@ function renderDesktop(view) {
   };
   const folder = btn('Choose folder', { variant: 'accent', icon: 'folder', onClick: () => select('folder', folder) });
   const archive = btn('Open archive', { variant: 'ghost', onClick: () => select('archive', archive) });
-  view.replaceChildren(sectionHeader('Local', folder, archive), status, body);
+  view.replaceChildren(sectionHeader('Local files', folder, archive), status, body);
   function paint() {
     if (!books.length) { body.replaceChildren(emptyState('Choose a folder of images or CBZ/ZIP archives to read offline.')); return; }
     const list = el('div', { class: 'list' });
@@ -214,7 +214,7 @@ function folderHint(name) {
 function cta(onChoose) {
   const wrap = el('div', { class: 'center', style: { flexDirection: 'column', gap: '14px', padding: '48px 0' } });
   wrap.append(
-    emptyState('Read offline — choose a folder of images or CBZ/ZIP archives. Images stay on your device. Optional translation sends recognized text to your translation provider.'),
+    emptyState('Read offline — Choose a folder of images or CBZ/ZIP archives. Images stay on your device. Optional translation sends recognized text to your translation provider.'),
     btn('Choose Folder', { variant: 'accent', icon: 'folder', onClick: onChoose }),
   );
   return wrap;

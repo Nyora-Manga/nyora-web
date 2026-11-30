@@ -54,6 +54,7 @@ import { attachOverlay } from '../core/translate/overlay.js';
 import { TL_LANGS, TL_SOURCES } from '../core/translate/mt.js';
 import { colorizePage, onColorizeStatus, clearColorizeCache, colorizeModelReady, setColorizeRetention } from '../core/colorize/engine.js';
 import { pageMetrics, pagePriority } from './reader/viewport-priority.js';
+import { createReadAloud } from './reader/read-aloud.js';
 import { createAutoScroll } from './reader/auto-scroll.js';
 import { createPresentation, keepScreenAwake } from './reader/presentation.js';
 import { getLocalReader, restoreLocalReader } from '../core/local-reader.js';
@@ -65,7 +66,7 @@ export const meta = { title: 'Reader', nav: false, icon: 'library', order: 99 };
 function readerError(e, fallback) {
   const m = (e && e.message) ? e.message : String(e || '');
   if (/unsupported source|mangasourceref|parser:|\bjs_/i.test(m)) {
-    return "This source isn't available right now — open it from Explore to read.";
+    return "This source isn't available right now — open it from Sources to read.";
   }
   return fallback + (m ? ': ' + m : '');
 }
@@ -263,6 +264,47 @@ export function render(view, params) {
   let scrollTarget = null;
   let zoomReset = null;   // paged-mode zoom controller's reset(), set per render
 
+  const speechCache = new Map();
+  const speechKey = (url, source, target) => JSON.stringify([url, source, target]);
+  function rememberSpeech(url, source, target, result) {
+    speechCache.set(speechKey(url, source, target), result);
+    if (speechCache.size > 5) speechCache.delete(speechCache.keys().next().value);
+  }
+  const readAloud = createReadAloud({
+    prefs: gp.speech,
+    // Durable like every other preference write; a failure is the host's to report.
+    save: speech => platform.mutate(() => store.set({ reader: { speech } })).catch(() => {}),
+    getPage: () => {
+      const page = st.pages[st.currentPage];
+      if (!page) return null;
+      const img = $(`img.reader-page[data-page="${st.currentPage}"]`, view);
+      const dom = st.manga?.source?.domain;
+      return { ...page, img, headers: img?.__tlPage?.headers || { ...(dom ? { Referer: `https://${dom}/` } : {}), ...page.headers },
+        translated: translate, target: translateTo,
+        key: JSON.stringify([st.chapterUrl, st.currentPage, translate, translateFrom, translateTo, mode]) };
+    },
+    prepare: async (page, progress, active) => {
+      const source = await resolveSourceLang();
+      const target = page.translated ? page.target : 'original';
+      if (!active()) throw new DOMException('Page changed', 'AbortError');
+      const result = speechCache.get(speechKey(page.url, source, target)) || await translatePage({
+        url: page.url, headers: page.headers, source, target: page.target, ocrOnly: !page.translated,
+        title: st.manga?.title || '', shouldProcess: () => !st.destroyed,
+        onUpdate: ({ progress: value }) => { if (active()) progress(value); },
+      });
+      if (active()) rememberSpeech(page.url, source, target, result);
+      return { ...result, lang: page.translated ? page.target : source, rtl: mode === 'PAGED_RTL' || source === 'ja' };
+    },
+    advance: () => {
+      if (st.destroyed || st.currentPage >= st.pages.length - 1) return false;
+      setPage(st.currentPage + 1, 'instant'); return true;
+    },
+    onActivity: () => auto.cancel(),
+    onState: active => $$('.reader-speech-toggle', view).forEach(node => {
+      node.classList.toggle('active', active); node.setAttribute('aria-pressed', String(active));
+    }),
+  });
+
   // ── teardown / keyboard ────────────────────────────────────────────────
   function onKey(e) {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
@@ -308,6 +350,8 @@ export function render(view, params) {
 
   function teardown() {
     st.destroyed = true;
+    readAloud.dispose();
+    speechCache.clear();
     pageWindow?.clear();
     document.removeEventListener('keydown', onKey);
     wake.dispose();
@@ -386,6 +430,7 @@ export function render(view, params) {
     if (chapterSwapping || st.destroyed) return;
     const ch = st.chapters[target];
     if (!ch) return;
+    readAloud.reset();
     chapterSwapping = true;
     try {
       let pages = pagesCache.get(ch.url);
@@ -709,7 +754,7 @@ export function render(view, params) {
   const tlHandles = new Map(); // img → overlay handle
   let tlObserver = null;
   let tlErrorToasted = false;
-  onTranslatorStatus((msg) => { if (!st.destroyed) toast(msg); });
+  onTranslatorStatus((msg, progress) => { if (!st.destroyed && !progress) toast(msg); });
 
   function ensureTlObserver() {
     if (!tlObserver) {
@@ -767,12 +812,14 @@ export function render(view, params) {
     if (tlHandles.has(img)) return;
     const handle = attachOverlay(img);
     tlHandles.set(img, handle);
+    handle.setBlocks([], null, { stage: 'loading', label: 'Preparing translation…' });
     const source = await resolveSourceLang();
     if (st.destroyed || !translate || tlHandles.get(img) !== handle) return;
+    const target = translateTo;
     translatePage({
       url: img.__tlPage.url,
       headers: img.__tlPage.headers,
-      target: translateTo,
+      target,
       source,
       signal: img.__aiController.signal,
       shouldProcess: () => !st.destroyed && translate && img.isConnected,
@@ -781,6 +828,8 @@ export function render(view, params) {
         if (st.destroyed || !translate || tlHandles.get(img) !== handle) return;
         handle.setBlocks(blocks, texts, progress);
       },
+    }).then(result => {
+      if (!st.destroyed && translate && tlHandles.get(img) === handle) rememberSpeech(img.__tlPage.url, source, target, result);
     }).catch((e) => {
       if (tlHandles.get(img) === handle) {
         handle.destroy(); tlHandles.delete(img);
@@ -805,6 +854,8 @@ export function render(view, params) {
   }
 
   async function setTranslate(on) {
+    readAloud.reset();
+    speechCache.clear();
     translate = !!on;
     if (on) tlErrorToasted = false;
     markAiActive();
@@ -831,6 +882,8 @@ export function render(view, params) {
   }
 
   async function setTranslateTo(lang) {
+    readAloud.reset();
+    speechCache.clear();
     if (lang === translateTo) return;
     translateTo = lang;
     await platform.mutate(() => store.set({ reader: { translateTo } }));
@@ -839,6 +892,8 @@ export function render(view, params) {
   }
 
   async function setTranslateFrom(lang) {
+    readAloud.reset();
+    speechCache.clear();
     if (lang === translateFrom) return;
     translateFrom = lang;
     tlSrcPromise = null;
@@ -1069,7 +1124,7 @@ export function render(view, params) {
       eagerWebtoon(st.currentPage);
       if (scrollIntoView) {
         const img = $(`[data-page="${st.currentPage}"]`, view);
-        if (img) img.scrollIntoView({ behavior: scrollIntoView === 'instant' ? 'auto' : 'smooth', block: 'start' });
+        if (img) img.scrollIntoView({ behavior: scrollIntoView === 'instant' ? 'instant' : 'smooth', block: 'start' });
       }
     } else {
       goToSlide(st.currentPage, scrollIntoView === true);
@@ -1237,6 +1292,11 @@ export function render(view, params) {
         if (colorize) colorBtn.classList.add('active');
       }
 
+      const speechBtn = iconBtn('volume', () => readAloud.open(), 'Read aloud');
+      speechBtn.classList.add('reader-btn', 'reader-speech-toggle');
+      speechBtn.classList.toggle('active', readAloud.active());
+      speechBtn.setAttribute('aria-pressed', String(readAloud.active()));
+
       const listBtn = iconBtn('list', openChapterList, 'Chapters');
       listBtn.classList.add('reader-btn');
 
@@ -1256,7 +1316,7 @@ export function render(view, params) {
       return el('div', { class: 'reader-bar top' },
         el('div', { class: 'reader-title-group' }, back, titleWrap),
         el('div', { class: 'reader-actions' },
-          autoBtn, colorBtn, tlBtn, sidebarBtn, fsBtn, local ? null : bmBtn, listBtn, settingsBtn,
+          autoBtn, speechBtn, colorBtn, tlBtn, sidebarBtn, fsBtn, local ? null : bmBtn, listBtn, settingsBtn,
         ),
       );
     }
@@ -1306,6 +1366,7 @@ export function render(view, params) {
   }
 
   function syncPosition() {
+    readAloud.syncPage();
     const total = st.pages.length || 0;
     $$('.reader-bar .reader-counter', view).forEach((n) => {
       n.textContent = `${st.currentPage + 1} / ${total}`;
@@ -1347,6 +1408,7 @@ export function render(view, params) {
 
   // ── body renderers ─────────────────────────────────────────────────────────
   function renderReader() {
+    readAloud.reset();
     // A running loop must not outlive the DOM it scrolls (mode/chapter change).
     auto.cancel();
     pageWindow?.clear();
@@ -1565,7 +1627,7 @@ export function render(view, params) {
     if (zoomReset) zoomReset();   // leave zoom before turning the page
     const slide = track.children[i];
     if (!slide) return;
-    slide.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', inline: 'center', block: mode === 'VERTICAL' ? 'center' : 'nearest' });
+    slide.scrollIntoView({ behavior: smooth ? 'smooth' : 'instant', inline: 'center', block: mode === 'VERTICAL' ? 'center' : 'nearest' });
     preloadAround(i);
   }
 
