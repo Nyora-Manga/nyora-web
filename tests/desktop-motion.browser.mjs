@@ -1,4 +1,4 @@
-// Desktop download feedback and Glass chrome in a real browser, measured through the live
+// Desktop download feedback in a real browser, measured through the live
 // animation list and computed geometry rather than by matching CSS declarations.
 // Run with: node --test tests/desktop-motion.browser.mjs
 import test from 'node:test';
@@ -16,11 +16,6 @@ const pages = {
     </ul>
     <section class="library-resume" id="resume"><div class="library-resume-art"></div><div class="library-resume-copy">Continue reading</div></section></main>
     <div class="toast hidden" id="toast"></div></body></html>`,
-  '/glass.html': `<!doctype html><html data-nyora-platform="desktop" data-ui-layout="IOS_GLASS"><head><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/desktop.css"><link rel="stylesheet" href="/ios.css"></head><body data-route="library">
-    <aside class="sidebar" id="sidebar"></aside>
-    <div class="main"><header class="topbar" id="topbar"><span>Library</span></header>
-      <section id="desktop-source-status" hidden><p>Fixture source needs a check.</p></section>
-      <main class="view" id="view"><h1 class="page-title">Library</h1></main></div></body></html>`,
 };
 
 async function browserFixture() {
@@ -85,27 +80,5 @@ test('the continue-reading accent bar sits on the straight edge, clear of the ro
     });
     assert.ok(bar.top >= bar.radius && bar.bottom >= bar.radius, `the bar starts and ends past the ${bar.radius}px corners`);
     assert.ok(Math.abs(bar.top + bar.height + bar.bottom - bar.cardHeight) < 2, 'the bar spans the card between its insets');
-  } finally { await fixture.close(); }
-});
-
-test('a desktop source notice under the floating Glass header clears the header and keeps the view close', { timeout: 30000 }, async () => {
-  const fixture = await browserFixture(); const { page } = fixture;
-  try {
-    for (const viewport of [{ width: 1280, height: 860 }, { width: 1280, height: 680 }, { width: 700, height: 860 }]) {
-      await page.setViewportSize(viewport);
-      await page.goto(fixture.base + '/glass.html');
-      const hiddenPadding = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('view')).paddingTop));
-      await page.evaluate(() => { document.getElementById('desktop-source-status').hidden = false; });
-      const shown = await page.evaluate(() => {
-        const header = document.getElementById('topbar').getBoundingClientRect(), notice = document.getElementById('desktop-source-status').getBoundingClientRect();
-        const view = document.getElementById('view'), title = view.querySelector('.page-title').getBoundingClientRect();
-        return { headerBottom: header.bottom, noticeTop: notice.top, noticeBottom: notice.bottom, titleTop: title.top, padding: parseFloat(getComputedStyle(view).paddingTop) };
-      });
-      const at = `${viewport.width}x${viewport.height}`;
-      assert.ok(shown.noticeTop >= shown.headerBottom, `${at}: the notice starts below the floating header`);
-      assert.ok(shown.noticeTop - shown.headerBottom <= 16, `${at}: the notice sits close under the header`);
-      assert.ok(shown.padding < hiddenPadding, `${at}: the view drops the header clearance the notice now provides`);
-      assert.ok(shown.titleTop >= shown.noticeBottom, `${at}: the page title stays below the notice`);
-    }
   } finally { await fixture.close(); }
 });

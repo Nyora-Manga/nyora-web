@@ -1,6 +1,5 @@
 import { mountBrowserDesktop } from './desktop/browser-shell.js';
 import { mountSourceStatus } from './desktop/source-status.js';
-import { mountIOSHeader } from './ios/ios-shell.js';
 // Nyora Web — app shell bootstrap + router dispatch.
 //
 // router.start() only fires the onChange listener with the parsed route; it does
@@ -486,7 +485,6 @@ setupPullToRefresh();
 if (capabilities.pwa) registerServiceWorker();
 router.onChange(dispatch);
 mountBrowserDesktop({ router, store, buildSidebar, syncNav, render: dispatch });
-mountIOSHeader({ router, store, metas });
 
 // First-run welcome / start screen (sign in with Google, continue as guest,
 // restore from backup). Show it BEFORE any main content renders so the app shell

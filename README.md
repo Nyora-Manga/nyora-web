@@ -136,12 +136,6 @@ Nyora Web is **free, ad-free, with no tracking, and no account needed to read**.
 
 ### Themes & Personalisation
 
-On iPhone and iPad, the Automatic layout uses **Glass**: a floating tab bar,
-translucent navigation, large headings, and grouped settings. Choose Automatic,
-Standard, or Glass in **Settings → Appearance → Layout**. The layout supports
-light and dark themes, reduced motion, reduced transparency, and the background
-blur preference. It is a web implementation inspired by Liquid Glass.
-
 Beyond per-title reading settings, Nyora Web exposes its appearance and behaviour through the in-app **Settings** screen (shown in the screenshots above), letting you tailor the reader and library experience to your taste. Because preferences are part of the synced profile, the choices you make carry across devices when you are signed in.
 
 ## Capability Matrix

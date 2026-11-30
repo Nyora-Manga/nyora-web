@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 
-const saved = { appearance: 'LIGHT', accent: '#00ff00', colorScheme: 'miku', darkStyle: 'BLACK', gridSize: 'L' };
+const saved = { appearance: 'LIGHT', accent: '#00ff00', colorScheme: 'miku', darkStyle: 'BLACK', interfaceLayout: 'IOS_GLASS', gridSize: 'L' };
 const storage = new Map([['nyora.prefs', JSON.stringify(saved)]]);
 const attributes = {};
 const styles = {};
@@ -27,13 +27,13 @@ Object.defineProperty(globalThis, 'navigator', { value: { userAgent: '', platfor
 
 const { store } = await import('../web/core/store.js');
 
-test('retired colour preferences are dropped on load and on save', () => {
+test('retired colour and layout preferences are dropped on load and on save', () => {
   const prefs = store.get();
-  for (const key of ['accent', 'colorScheme', 'darkStyle']) assert.equal(key in prefs, false, key);
+  for (const key of ['accent', 'colorScheme', 'darkStyle', 'interfaceLayout']) assert.equal(key in prefs, false, key);
   assert.equal(prefs.gridSize, 'L', 'other saved preferences survive');
-  store.set({ gridSize: 'S', accent: 'totoro', darkStyle: 'SOFT' });
+  store.set({ gridSize: 'S', accent: 'totoro', darkStyle: 'SOFT', interfaceLayout: 'STANDARD' });
   const written = JSON.parse(storage.get('nyora.prefs'));
-  for (const key of ['accent', 'colorScheme', 'darkStyle']) assert.equal(key in written, false, key);
+  for (const key of ['accent', 'colorScheme', 'darkStyle', 'interfaceLayout']) assert.equal(key in written, false, key);
   assert.equal(written.gridSize, 'S');
 });
 
@@ -42,6 +42,7 @@ test('the theme is only the dark or light variant, with the accent left to style
   assert.equal(attributes['data-theme'], 'LIGHT');
   assert.equal('--accent' in styles, false);
   assert.equal('--on-accent' in styles, false);
+  assert.equal('data-ui-layout' in attributes, false, 'no layout attribute: Standard is the only layout');
 });
 
 test('styles.css carries exactly the two palettes', async () => {

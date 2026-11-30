@@ -11,7 +11,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block', reducedMotion: 'reduce' });
   await context.addInitScript(() => {
     localStorage.setItem('nyora.web.onboarded.v1', '1');
-    localStorage.setItem('nyora.prefs', JSON.stringify({ interfaceLayout: 'IOS_GLASS', experimental: true, reduceMotion: true,
+    localStorage.setItem('nyora.prefs', JSON.stringify({ experimental: true, reduceMotion: true,
       reader: { mode: 'WEBTOON', translate: false, translateFrom: 'ja', translateTo: 'en' } }));
     const NativeWorker = window.Worker;
     window.__tlWorkers = [];

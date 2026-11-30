@@ -3,7 +3,7 @@
 // A cinematic, anime-inspired night-rain landing shown once on first launch
 // when the user isn't signed in and hasn't chosen to continue as a guest.
 // Animated rain + atmospheric glow/mist + the occasional lightning flash, over
-// a glass auth card. Desktop-first but responsive. Email/password sign-in
+// an auth card. Desktop-first but responsive. Email/password sign-in
 // against the self-hosted sync server, plus guest and restore actions.
 
 import { el, toast } from '../core/ui.js';

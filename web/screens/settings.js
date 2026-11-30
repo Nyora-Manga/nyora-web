@@ -141,10 +141,6 @@ function renderReadingRoom(view, params) {
 function buildAppearance() {
   const prefs = store.get();
   const section = el('section', { class: 'settings-section' });
-  section.append(settingRow('Layout', '',
-    segmented([{ value: 'AUTO', label: 'Automatic' }, { value: 'STANDARD', label: 'Standard' }, { value: 'IOS_GLASS', label: 'Glass' }],
-      ['AUTO', 'STANDARD', 'IOS_GLASS'].includes(prefs.interfaceLayout) ? prefs.interfaceLayout : 'AUTO',
-      async (value) => await platform.mutate(() => store.set({ interfaceLayout: value })))));
   // The preview shows the reader's own Continue-reading entry in the chosen
   // theme, the same card the Library opens with.
   if (wideLayout()) {

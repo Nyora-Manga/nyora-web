@@ -30,7 +30,6 @@ const SHELL_ASSETS = [
   '/index.html',
   '/styles.css',
   '/desktop.css',
-  '/ios.css',
   '/env.js',
   '/boot/migrate.js',
   '/boot/theme.js',

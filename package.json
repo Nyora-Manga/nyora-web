@@ -21,7 +21,6 @@
     "test:mobile": "node tests/mobile-ui.browser.mjs",
     "test:responsive": "node tests/responsive-audit.browser.mjs",
     "test:mobile-stability": "node tests/mobile-stability.browser.mjs",
-    "test:ios": "node tests/ios-layout.browser.mjs",
     "dev": "python3 scripts/dev-server.py",
     "test:translation": "node tests/translation-progress.browser.mjs",
     "test:lettering": "node tests/translation-lettering.browser.mjs",

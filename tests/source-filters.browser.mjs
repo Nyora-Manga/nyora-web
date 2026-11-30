@@ -69,7 +69,6 @@ async function open(page, route) {
   await page.waitForFunction(name => document.body.dataset.route === name, route.split('?')[0]);
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  assert.equal(await page.locator('html').getAttribute('data-ui-layout'), 'IOS_GLASS');
 }
 try {
  for(const device of ['phone','ipad']){

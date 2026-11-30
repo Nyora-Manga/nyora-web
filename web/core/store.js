@@ -7,15 +7,13 @@
 //           current() -> {name, params}; back(); start(routesMap, defaultName).
 
 import { prefDefaults, readPrefs, writePrefs, commitPrefs, readMangaCache, writeMangaCache } from './prefs-storage.js';
-import { resolveInterfaceLayout } from './interface-layout.js';
 
 // Nyora has one look, the MacLean editorial design with its rose accent, in a
 // dark and a light variant (styles.css). These keys came from older builds'
 // colour-scheme, custom-accent and dark-style options and are dropped on load.
-const RETIRED_PREFS = ['accent', 'colorScheme', 'darkStyle'];
+const RETIRED_PREFS = ['accent', 'colorScheme', 'darkStyle', 'interfaceLayout'];
 
 const DEFAULT_PREFS = {
-  interfaceLayout: 'AUTO', // 'AUTO' | 'STANDARD' | 'IOS_GLASS'
   appearance: 'DARK', // 'DARK' | 'LIGHT' | 'SYSTEM'
   gridSize: 'M',        // cover grid density: 'S' | 'M' | 'L'
   showCardTitles: true, // titles under covers in grids
@@ -196,7 +194,6 @@ function createStore() {
   /** Stamp data-theme (DARK | LIGHT) on root/body; styles.css holds both palettes. */
   function applyTheme() {
     const root = document.documentElement;
-    root.dataset.uiLayout = resolveInterfaceLayout(prefs.interfaceLayout);
     // SYSTEM follows the OS; a change listener below re-applies live.
     const theme = prefs.appearance === 'SYSTEM'
       ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'LIGHT' : 'DARK')
