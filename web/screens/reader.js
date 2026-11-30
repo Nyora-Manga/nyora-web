@@ -273,7 +273,7 @@ export function render(view, params) {
   const readAloud = createReadAloud({
     prefs: gp.speech,
     // Durable like every other preference write; a failure is the host's to report.
-    save: speech => platform.mutate(() => store.set({ reader: { speech } })).catch(() => {}),
+    save: async speech => { try { await platform.mutate(() => store.set({ reader: { speech } })); } catch { /* reported by the host */ } },
     getPage: () => {
       const page = st.pages[st.currentPage];
       if (!page) return null;
