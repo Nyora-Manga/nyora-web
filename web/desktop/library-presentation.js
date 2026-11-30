@@ -1,6 +1,7 @@
 import { continueReadingTarget } from './desktop-commands.js';
 import api from '../core/api.js';
-const nativeImageUrl = (url, headers) => url ? api.imageUrl(url, headers) : '';
+// The source goes along: the desktop's imageUrl refuses a source image main did not issue.
+const nativeImageUrl = (url, headers, sourceId) => url ? api.imageUrl(url, headers, sourceId) : '';
 
 // One snapshot ties the displayed title and saved position to the same exact
 // chapter used by the existing Continue reading command.
