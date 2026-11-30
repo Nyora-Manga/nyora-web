@@ -15,7 +15,7 @@
     "test:overlay": "node tests/translation-overlay.browser.mjs && node --test tests/translation-interiors.browser.mjs",
     "test:colorizer": "node tests/colorizer-worker.browser.mjs",
     "check:helper": "node scripts/check-helper.mjs",
-    "test:desktop": "node tests/desktop-ui.browser.mjs && node --test tests/desktop-palette.browser.mjs",
+    "test:desktop": "node tests/desktop-ui.browser.mjs && node --test tests/desktop-palette.browser.mjs tests/desktop-motion.browser.mjs",
     "refresh:series": "node scripts/refresh-series.mjs",
     "test:catalogue": "node tests/series.browser.mjs",
     "test:mobile": "node tests/mobile-ui.browser.mjs",

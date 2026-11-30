@@ -46,7 +46,9 @@
 .desktop-about-links a { text-decoration: none; }
 
 /* Desktop-only interaction polish. No route/reader/scroll-container animation,
-   polling-row transitions, skeleton effects, or per-card entry staggering. */
+   polling-row transitions, skeleton effects, or per-card entry staggering.
+   Keyframes are limited to the library results fade, Search, the toast entrance
+   and the queued-download ring; all stop under reduced motion, system or in-app. */
 @keyframes nyora-library-results-in {
   from { opacity: 0.82; }
   to { opacity: 1; }
@@ -123,6 +125,29 @@
     animation: none;
     transition: none;
     transform: none;
+  }
+}
+
+/* Download-flow feedback: the toast glides in from the top edge and a chapter
+   that is queued wears a soft ring around its button. The reader keeps its own
+   snackbar placement and stays still. */
+@keyframes nyora-toast-in {
+  from { opacity: 0; transform: translate(-50%, -10px) scale(0.98); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+@keyframes nyora-queued-ring {
+  from { opacity: 0.55; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.45); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-nyora-platform="desktop"] body:not(.reduce-motion):not(.reader-active) #toast:not(.hidden) {
+    animation: nyora-toast-in 240ms var(--ease);
+  }
+  html[data-nyora-platform="desktop"] #view .d2-ch .d2-dl { position: relative; }
+  html[data-nyora-platform="desktop"] body:not(.reduce-motion) #view .d2-ch .d2-dl.dl-queued::after {
+    content: ""; position: absolute; inset: -2px; border-radius: inherit;
+    border: 1.5px solid currentColor; pointer-events: none;
+    animation: nyora-queued-ring 1.6s var(--ease) infinite;
   }
 }
 
@@ -293,7 +318,8 @@ html[data-nyora-platform="desktop"] .library-favourites .card:hover .cover { tra
 .library-tools-field .input { width: 100%; min-width: 0; }
 .library-history-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
 .library-resume { position: relative; display: flex; align-items: center; gap: 20px; padding: 16px 20px; margin-bottom: 20px; border: 1px solid var(--border); border-radius:10px; background: var(--surface1); overflow: hidden; }
-.library-resume::before { content: ''; position: absolute; top: 0; left: 0; width: 4px; height: 52px; background: var(--accent); border-radius: 0 0 3px 0; }
+/* A rounded bar on the straight part of the edge, clear of the card's corner. */
+.library-resume::before { content: ''; position: absolute; top: 16px; bottom: 16px; left: 0; width: 3px; background: var(--accent); border-radius: 0 3px 3px 0; }
 .library-resume-art { position: relative; flex: 0 0 64px; width: 64px; height: 96px; border-radius:5px; background: var(--surface2); overflow: hidden; display: grid; place-items: center; color: var(--text-dim); }
 .library-resume-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .library-resume-copy { min-width: 0; flex: 1; }

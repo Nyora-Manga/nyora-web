@@ -253,6 +253,13 @@ html:root[data-ui-layout="IOS_GLASS"]:has(body.no-blur) { --ios-glass: var(--ios
 @media (prefers-reduced-motion: reduce) {
   html[data-ui-layout="IOS_GLASS"] *, html[data-ui-layout="IOS_GLASS"] *::before { animation: none !important; transition: none !important; }
 }
+/* A desktop host inserts its source notice ahead of #view. Under the floating
+   header it takes the header's clearance, and the view below it no longer needs it. */
+html[data-ui-layout="IOS_GLASS"] body:not(.reader-active):not([data-route="details"]) #desktop-source-status:not([hidden]) { margin-top: calc(var(--topbar-h, 80px) + 6px); }
+@media (min-width: 761px) {
+  html[data-ui-layout="IOS_GLASS"] body:not(.reader-active):not([data-route="details"]) #desktop-source-status:not([hidden]) { margin-top: calc(84px + env(safe-area-inset-top)); }
+}
+html[data-ui-layout="IOS_GLASS"] body:not(.reader-active):not([data-route="details"]):has(#desktop-source-status:not([hidden])) #view { padding-top: 16px; }
 html[data-ui-layout="IOS_GLASS"] body.reduce-motion *, html[data-ui-layout="IOS_GLASS"] body.reduce-motion *::before { animation: none !important; transition: none !important; }
 
 /* Keep the first shelf visible in short desktop windows. */
