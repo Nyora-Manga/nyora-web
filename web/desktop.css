@@ -9,10 +9,10 @@
 .desktop-runtime-body { padding: 0 14px 14px; max-height: 65vh; overflow: auto; overflow-wrap: anywhere; }
 .desktop-runtime-body pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
 .desktop-runtime-body label { display: block; margin-top: 10px; }
-.desktop-runtime-body input { display: block; width: 100%; box-sizing: border-box; padding: 7px; }
+.desktop-runtime-body :is(input, select) { display: block; width: 100%; min-width: 0; box-sizing: border-box; padding: 7px; }
 .desktop-runtime-body > button { margin-top: 10px; }
 .desktop-runtime-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.desktop-runtime-actions .btn { height: auto; min-height: 32px; white-space: normal; }
+.desktop-runtime-body .btn { height: auto; min-height: 32px; white-space: normal; }
 #desktop-source-status { position: relative; margin: 6px 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; flex-shrink: 0; max-height: 24vh; overflow: auto; overflow-wrap: anywhere; background: var(--surface1); }
 #desktop-source-status[hidden] { display: none; }
 #desktop-source-status p { margin: 0; }
