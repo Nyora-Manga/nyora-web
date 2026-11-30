@@ -66,3 +66,45 @@ jobs:
           # build without it — so the check needs it here too, same as deploy.
           npm run fetch:ort
           npm run build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          retention-days: 1
+
+  # Windows draws classic scrollbars that take space, where macOS overlays them: a view that scrolls
+  # sideways by a few pixels, or a second scroll surface in the reader, shows up only here. The
+  # responsive audit runs on the built bundle at Windows display scaling.
+  windows-layout:
+    needs: checks
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+
+      - name: Responsive audit at 125% and 150% display scaling
+        shell: bash
+        env:
+          RESPONSIVE_VIEWPORTS: 1024x768,1093x580,911x450,1229x620,1280x600,1920x1080,390x844,860x600-desktop
+        run: |
+          RESPONSIVE_SCALE=1.25 RESPONSIVE_EVIDENCE=test-results/responsive-125 npm run test:responsive
+          RESPONSIVE_SCALE=1.5 RESPONSIVE_EVIDENCE=test-results/responsive-150 npm run test:responsive
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: windows-layout-evidence
+          path: test-results/
+          retention-days: 7

@@ -5,14 +5,17 @@
 //   RESPONSIVE_ONLY=reader,filters RESPONSIVE_VIEWPORTS=320x568,1280x600 npm run test:responsive
 //   RESPONSIVE_SHOTS=1 npm run test:responsive    # screenshot passing scenarios too
 //
-// Each scenario is checked for: horizontal page scroll, elements spilling past the viewport,
+// Each scenario is checked for: horizontal or vertical page scroll, elements spilling past the viewport,
+// vertical scrollers that also scroll sideways (a classic Windows scrollbar appears there), text that
+// overlaps other text, text cut by a clipping ancestor, content starting under the sticky topbar or tab
+// bar, the sidebar wordmark scrolled away, more than one scroll surface in the reader,
 // clipped or colliding controls, text cut off without an ellipsis or title, undersized targets
 // (30px tall with a pointer, 44px on touch phones, as in the desktop smoke-layout and iOS tests),
 // dialogs that do not fit or scroll, the sidebar/tab bar switch at 761px, cover grids and the
 // reader chrome. A failing scenario is screenshotted with its offenders outlined.
 import { createServer } from 'node:http';
 import { readFile, mkdir, rm, writeFile } from 'node:fs/promises';
-import { resolve, extname } from 'node:path';
+import { resolve, extname, sep } from 'node:path';
 import { markChangelogSeen } from './app-version.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
@@ -35,7 +38,7 @@ async function serve(root, rewrite = {}) {
     try {
       const name = new URL(req.url, 'http://localhost').pathname;
       const path = resolve(root, '.' + (name === '/' ? '/index.html' : name));
-      if (!path.startsWith(root + '/')) throw Error('Path');
+      if (!path.startsWith(root + sep)) throw Error('Path');
       let bytes = await readFile(path);
       if (rewrite[name]) bytes = rewrite[name](bytes.toString('utf8'));
       res.setHeader('content-type', types[extname(path)] || 'application/octet-stream');
@@ -69,6 +72,10 @@ const heights = { 320: 568, 360: 640, 390: 844, 414: 896, 600: 960, 760: 1024, 7
 let viewports = [
   ...Object.entries(heights).map(([w, h]) => ({ width: +w, height: h })),
   { width: 1280, height: 600 },
+  // Browser windows under Windows display scaling: 1366x768 at 125% and 150%, 1536x864 at 125%.
+  { width: 1093, height: 580 },
+  { width: 911, height: 450 },
+  { width: 1229, height: 620 },
   { width: 700, height: 1000, host: 'desktop' },
   { width: 860, height: 600, host: 'desktop' },
 ].map(v => ({ ...v, label: `${v.width}x${v.height}${v.host ? '-' + v.host : ''}`, touch: !v.host && v.width <= 760 }));
@@ -79,6 +86,8 @@ if (process.env.RESPONSIVE_VIEWPORTS) {
 
 // ---- scenarios --------------------------------------------------------------------------------
 // profile: which stored data the context starts with. desktopOnly: needs the desktop shell.
+// Windows display scaling: RESPONSIVE_SCALE=1.25 renders every viewport at that device pixel ratio.
+const scale = Number(process.env.RESPONSIVE_SCALE || 1);
 const scenarios = [
   { name: 'library-empty', profile: 'empty', route: 'library' },
   { name: 'library', profile: 'populated', route: 'library', wait: '.card' },
@@ -102,11 +111,24 @@ const scenarios = [
     await page.getByRole('button', { name: 'Search manga or actions' }).click();
     await page.locator('.desktop-command-input').waitFor();
   } },
-  { name: 'glass-library', profile: 'glass', route: 'library', wait: '.card' },
-  { name: 'glass-discover', profile: 'glass', route: 'discover', wait: '.discover-hero-title' },
-  { name: 'glass-sources', profile: 'glass', route: 'explore', wait: '.source-tile' },
-  { name: 'glass-details', profile: 'glass', route: detailsRoute, wait: '.d2-ch' },
-  { name: 'glass-settings', profile: 'glass', route: 'settings' },
+  { name: 'local', profile: 'empty', route: 'local' },
+  // The desktop host has no welcome screen (platform welcome: false).
+  { name: 'welcome', profile: 'fresh', route: 'library', wait: '.wlc-ghost', webOnly: true },
+  // A desktop host shows a source notice above the view; the reader still owns the whole pane
+  // and turning pages scrolls nothing behind it.
+  { name: 'reader-notice', profile: 'paged', route: readerRoute, wait: 'img.reader-page', reader: true, async open(page) {
+    await page.evaluate(() => {
+      const notice = Object.assign(document.createElement('section'), { id: 'desktop-source-status', textContent: 'Fixture source needs a check.' });
+      document.getElementById('view').before(notice);
+    });
+    await page.keyboard.press('ArrowRight');
+    // Let the smooth page turn settle on its slide.
+    await page.waitForFunction(() => { const t = document.querySelector('.reader-paged-track'); const s = t && t.children[1]; return s && Math.abs(s.getBoundingClientRect().left - t.getBoundingClientRect().left) < 1; });
+  } },
+  { name: 'reader-sheet', profile: 'paged', route: readerRoute, wait: 'img.reader-page', reader: true, dialog: true, async open(page) {
+    await page.locator('.reader-bar.top').getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('dialog').waitFor();
+  } },
 ];
 if (process.env.RESPONSIVE_ONLY) {
   const want = process.env.RESPONSIVE_ONLY.split(',');
@@ -117,7 +139,7 @@ const profiles = {
   empty: { prefs: {} },
   populated: { prefs: {}, library },
   paged: { prefs: { reader: { mode: 'PAGED' } }, library },
-  glass: { prefs: { interfaceLayout: 'IOS_GLASS' }, library },
+  fresh: { prefs: {}, fresh: true },
 };
 
 // ---- the in-page audit ------------------------------------------------------------------------
@@ -248,6 +270,114 @@ function inspect({ touch, desktop, reader }) {
     if (cutX || cutY) add('truncated', el, cutX ? `text ${el.scrollWidth} > ${el.clientWidth}` : `text ${el.scrollHeight} > ${el.clientHeight} tall`);
   }
 
+  // 4b. Text never overlaps other text, and no clipping ancestor cuts it. Measured on the text
+  // itself (a Range), so padding and empty boxes do not count.
+  const textRect = el => {
+    const range = document.createRange();
+    let box = null;
+    for (const n of el.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) {
+        if (r.width < 1 || r.height < 1) continue;
+        box = box ? { left: Math.min(box.left, r.left), top: Math.min(box.top, r.top), right: Math.max(box.right, r.right), bottom: Math.max(box.bottom, r.bottom) } : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      }
+    }
+    return box;
+  };
+  const texts = all.filter(el => !el.matches('input,textarea,select,option,script,style,[contenteditable]') && el.clientWidth > 2 && el.clientHeight > 2)
+    .map(el => ({ el, box: textRect(el) })).filter(t => t.box && t.box.bottom > 0 && t.box.top < vh && t.box.right > 0 && t.box.left < vw);
+  const clipBox = el => {
+    // The visible part of an element: inside every clipping or scrolling ancestor up to a fixed layer.
+    const v = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+    for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+      const s = style(p);
+      if (s.overflowX !== 'visible' || s.overflowY !== 'visible') {
+        const pr = p.getBoundingClientRect();
+        v.left = Math.max(v.left, pr.left); v.top = Math.max(v.top, pr.top); v.right = Math.min(v.right, pr.right); v.bottom = Math.min(v.bottom, pr.bottom);
+      }
+      if (s.position === 'fixed') break;
+    }
+    return v;
+  };
+  for (const t of texts) {
+    const s = style(t.el);
+    if (s.textOverflow === 'ellipsis' || (s.webkitLineClamp && s.webkitLineClamp !== 'none') || t.el.closest('[title]')) continue;
+    // Cut by a clipping (not scrolling) ancestor: text that can never be scrolled into view.
+    for (let p = t.el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const ps = style(p);
+      if (scrolls(ps) || ps.position === 'fixed') break;
+      if (!clips(ps) || ps.textOverflow === 'ellipsis' || (ps.webkitLineClamp && ps.webkitLineClamp !== 'none')) continue;
+      const pr = p.getBoundingClientRect();
+      const cut = Math.max(pr.left - t.box.left, t.box.right - pr.right, pr.top - t.box.top, t.box.bottom - pr.bottom);
+      if (cut > 2 && !(t.box.right < pr.left || t.box.left > pr.right || t.box.bottom < pr.top || t.box.top > pr.bottom)) { add('text-clipped', t.el, `cut ${Math.round(cut)}px by ${label(p)}`); break; }
+    }
+  }
+  const ownClip = el => { const s = style(el); if (!clips(s) && !scrolls(s)) return null; const r = el.getBoundingClientRect(); return r; };
+  const visibleTexts = texts.map(t => { const c = clipBox(t.el), o = ownClip(t.el); if (o) { c.left = Math.max(c.left, o.left); c.top = Math.max(c.top, o.top); c.right = Math.min(c.right, o.right); c.bottom = Math.min(c.bottom, o.bottom); } return { ...t, vis: { left: Math.max(t.box.left, c.left), top: Math.max(t.box.top, c.top), right: Math.min(t.box.right, c.right), bottom: Math.min(t.box.bottom, c.bottom) } }; })
+    .filter(t => t.vis.right - t.vis.left > 1 && t.vis.bottom - t.vis.top > 1);
+  const textLayers = new Map(visibleTexts.map(t => [t.el, layer(t.el)]));
+  for (let i = 0; i < visibleTexts.length; i++) for (let j = i + 1; j < visibleTexts.length; j++) {
+    const a = visibleTexts[i], b = visibleTexts[j];
+    if (a.el.contains(b.el) || b.el.contains(a.el) || textLayers.get(a.el) !== textLayers.get(b.el)) continue;
+    const w = Math.min(a.vis.right, b.vis.right) - Math.max(a.vis.left, b.vis.left), h = Math.min(a.vis.bottom, b.vis.bottom) - Math.max(a.vis.top, b.vis.top);
+    if (w > 2 && h > 2) add('text-overlap', a.el, `with ${label(b.el)} (${Math.round(w)}x${Math.round(h)})`);
+  }
+
+  // 4c. Nothing in the page starts under the sticky topbar or the tab bar (the view is at its top).
+  // Content below the fold may pass under a bottom bar while it scrolls, so the tab bar is checked
+  // with the view scrolled to its end, and the topbar with the view at its start.
+  const view = document.getElementById('view');
+  const underChrome = (chrome) => {
+    const cr = chrome.getBoundingClientRect();
+    for (const el of [...view.querySelectorAll('*')].filter(shown)) {
+      if (chrome.contains(el) || layer(el) || el.children.length && !el.matches('button,a,input')) continue;
+      const box = textRect(el) || (el.matches('button,a,input,img') ? el.getBoundingClientRect() : null);
+      if (!box) continue;
+      const c = clipBox(el);
+      const w = Math.min(box.right, cr.right, c.right) - Math.max(box.left, cr.left, c.left), h = Math.min(box.bottom, cr.bottom, c.bottom) - Math.max(box.top, cr.top, c.top);
+      if (w > 2 && h > 2) add('under-chrome', el, `under ${label(chrome)}`);
+    }
+  };
+  if (view && !modal && shown(view)) {
+    const start = view.scrollTop;
+    const topbar = document.getElementById('topbar'), tabbar = document.getElementById('tabbar');
+    view.scrollTop = 0;
+    if (topbar && shown(topbar) && /sticky|fixed|absolute/.test(style(topbar).position) && topbar.getBoundingClientRect().bottom > view.getBoundingClientRect().top + 1) underChrome(topbar);
+    view.scrollTop = view.scrollHeight;
+    if (tabbar && shown(tabbar) && /fixed|sticky/.test(style(tabbar).position)) underChrome(tabbar);
+    view.scrollTop = start;
+  }
+
+  // 4d. Scroll surfaces. The document never scrolls (the shell is a fixed frame), a vertical scroller
+  // never scrolls sideways (overlay scrollbars hide that on macOS; Windows draws a classic bar), the
+  // wordmark stays in view, and the reader is the only thing that scrolls while reading.
+  const root = document.documentElement;
+  if (root.scrollHeight > root.clientHeight + 1) issues.push({ kind: 'page-scroll', el: 'html', detail: `scrollHeight ${root.scrollHeight} > ${root.clientHeight}` });
+  if (scrollY || root.scrollTop) issues.push({ kind: 'page-scroll', el: 'html', detail: `scrolled to ${scrollY}` });
+  for (const el of [...document.querySelectorAll('body *')].filter(shown)) {
+    const s = style(el);
+    if (!/auto|scroll/.test(s.overflowY) || !/auto|scroll/.test(s.overflowX)) continue;
+    if (el.scrollWidth > el.clientWidth + 1 && el.clientHeight > 40) add('scroll-x', el, `scrollWidth ${el.scrollWidth} > ${el.clientWidth}`);
+  }
+  const brand = document.querySelector('#sidebar .brand');
+  if (brand && shown(brand)) {
+    const br = brand.getBoundingClientRect(), sr = document.getElementById('sidebar').getBoundingClientRect();
+    if (br.top < sr.top - 1 || br.top < -1) add('brand-hidden', brand, `top ${Math.round(br.top)}`);
+  }
+  if (reader && !modal) {
+    const surfaces = [...document.querySelectorAll('body *')].filter(shown).filter(el => {
+      const s = style(el);
+      if (!/auto|scroll/.test(s.overflowY) || el.scrollHeight <= el.clientHeight + 1 || s.scrollbarWidth === 'none') return false;
+      const c = clipBox(el), r = el.getBoundingClientRect();
+      return Math.min(r.right, c.right, vw) - Math.max(r.left, c.left, 0) > 4 && Math.min(r.bottom, c.bottom, vh) - Math.max(r.top, c.top, 0) > 4;
+    });
+    if (surfaces.length > 1) add('scroll-surfaces', surfaces[0], `${surfaces.length} scroll surfaces: ${surfaces.map(label).join(', ')}`);
+    if (view && (view.scrollTop || view.scrollHeight > view.clientHeight + 1)) add('scroll-surfaces', view, `#view behind the reader scrolls (${view.scrollTop}/${view.scrollHeight - view.clientHeight})`);
+    const rv = document.querySelector('.reader-view');
+    if (rv) { const r = rv.getBoundingClientRect(); if (r.top < -1 || r.bottom > vh + 1) add('reader-fit', rv, `reader ${Math.round(r.top)}..${Math.round(r.bottom)} in ${vh}`); }
+  }
+
   // 5. Dialogs fit the viewport and scroll inside.
   for (const d of [...document.querySelectorAll('[role="dialog"], dialog[open], [role="menu"]')].filter(shown)) {
     const r = d.getBoundingClientRect();
@@ -259,7 +389,7 @@ function inspect({ touch, desktop, reader }) {
   // 6. Navigation: sidebar/rail on desktop, tab bar on phones, never both.
   const tabbar = document.getElementById('tabbar'), sidebar = document.getElementById('sidebar');
   const inView = el => { if (!el || !shown(el)) return false; const r = el.getBoundingClientRect(); return r.right > 1 && r.left < vw - 1 && r.bottom > 1 && r.top < vh - 1; };
-  const nav = { tabbar: inView(tabbar), sidebar: inView(sidebar), desktopNav: !!document.querySelector('.desktop-main-nav'), platform: document.documentElement.dataset.nyoraPlatform, glass: document.documentElement.dataset.uiLayout === 'IOS_GLASS', route: document.body.dataset.route };
+  const nav = { tabbar: inView(tabbar), sidebar: inView(sidebar), desktopNav: !!document.querySelector('.desktop-main-nav'), platform: document.documentElement.dataset.nyoraPlatform, route: document.body.dataset.route };
 
   // 7. Cover grids reflow: equal tracks, no overflow, no column-sized hole in a full row.
   for (const g of all.filter(el => el.matches('.grid'))) {
@@ -321,16 +451,16 @@ async function closeDialogs(page) {
 
 async function run(viewport, profileName, list) {
   const profile = profiles[profileName];
-  const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, hasTouch: viewport.touch, isMobile: false, serviceWorkers: 'block', reducedMotion: 'reduce' });
-  await context.addInitScript(({ prefs, library, feedItems }) => {
+  const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: scale, hasTouch: viewport.touch, isMobile: false, serviceWorkers: 'block', reducedMotion: 'reduce' });
+  await context.addInitScript(({ prefs, library, feedItems, fresh }) => {
     if (sessionStorage.getItem('audit-init')) return;
     sessionStorage.setItem('audit-init', '1');
     localStorage.clear();
-    localStorage.setItem('nyora.web.onboarded.v1', '1');
+    if (!fresh) localStorage.setItem('nyora.web.onboarded.v1', '1');
     localStorage.setItem('nyora.prefs', JSON.stringify({ reduceMotion: true, ...prefs }));
     if (library) localStorage.setItem('nyora.library.v1', JSON.stringify(library));
     localStorage.setItem('nyora.discover.feed.v2', JSON.stringify({ at: Date.now(), feed: { trending: feedItems, manhwa: feedItems, manga: feedItems, manhua: [], action: [], romance: [], fantasy: [] } }));
-  }, { prefs: profile.prefs, library: profile.library, feedItems });
+  }, { prefs: profile.prefs, library: profile.library, feedItems, fresh: !!profile.fresh });
   await markChangelogSeen(context);
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -342,10 +472,10 @@ async function run(viewport, profileName, list) {
     try {
       await page.goto(base + '/#/' + scenario.route);
       await page.locator('#splash').waitFor({ state: 'detached' });
-      await page.waitForFunction(name => document.body.dataset.route === name, scenario.route.split('?')[0]);
+      if (!profile.fresh) await page.waitForFunction(name => document.body.dataset.route === name, scenario.route.split('?')[0]);
       if (scenario.wait) await page.locator(scenario.wait).first().waitFor();
-      if (scenario.open) await scenario.open(page);
       if (scenario.reader) await page.locator('.reader-bar').first().waitFor();
+      if (scenario.open) await scenario.open(page);
       await page.evaluate(() => document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))));
       await page.waitForTimeout(scenario.dialog ? 250 : 120);
       const desktop = await page.evaluate(() => document.documentElement.dataset.nyoraPlatform === 'desktop');
@@ -355,7 +485,6 @@ async function run(viewport, profileName, list) {
       const wide = viewport.host === 'desktop' || viewport.width >= 761;
       if (!scenario.reader && scenario.route.split('?')[0] !== 'details' || wide) {
         if (scenario.reader) { /* the reader hides the tab bar and topbar on phones */ }
-        else if (nav.glass) { if (nav.sidebar && !wide) report.issues.push({ kind: 'nav', el: '#sidebar', detail: 'sidebar visible on a phone' }); }
         else if (wide) {
           if (nav.tabbar) report.issues.push({ kind: 'nav', el: '#tabbar', detail: 'tab bar visible beside the desktop shell' });
           if (!nav.desktopNav || nav.platform !== 'desktop') report.issues.push({ kind: 'nav', el: '#sidebar', detail: `desktop shell missing (${nav.platform})` });
@@ -365,7 +494,7 @@ async function run(viewport, profileName, list) {
           if (nav.desktopNav) report.issues.push({ kind: 'nav', el: '.desktop-main-nav', detail: 'desktop nav on a phone' });
         }
       }
-      if (scenario.reader && !report.readerState?.bars) report.issues.push({ kind: 'reader-chrome', el: '.reader-bar', detail: 'no reader bars shown' });
+      if (scenario.reader && !scenario.dialog && !report.readerState?.bars) report.issues.push({ kind: 'reader-chrome', el: '.reader-bar', detail: 'no reader bars shown' });
       let shot = null;
       if (report.issues.length || process.env.RESPONSIVE_SHOTS) {
         shot = resolve(evidence, `${scenario.name}-${viewport.label}.png`);
@@ -387,7 +516,7 @@ async function run(viewport, profileName, list) {
 try {
   const jobs = [];
   for (const viewport of viewports) for (const profileName of Object.keys(profiles)) {
-    const list = scenarios.filter(s => s.profile === profileName && (!s.desktopOnly || viewport.host === 'desktop' || viewport.width >= 761) && !(viewport.host && s.profile === 'glass'));
+    const list = scenarios.filter(s => s.profile === profileName && (!s.desktopOnly || viewport.host === 'desktop' || viewport.width >= 761) && !(s.webOnly && viewport.host));
     if (list.length) jobs.push(() => run(viewport, profileName, list));
   }
   const workers = Number(process.env.RESPONSIVE_WORKERS || 4);

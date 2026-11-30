@@ -200,7 +200,10 @@ html:root[data-nyora-platform] { --radius:10px; --radius-sm:7px; }
 html[data-nyora-platform] body { background:var(--bg); }
 html:root[data-nyora-platform="desktop"] { --sidebar-w:232px; --topbar-h:52px; }
 html[data-nyora-platform="desktop"] .sidebar {
-  background:var(--canvas); padding:36px 8px 14px; gap:6px; overflow:hidden;
+  background:var(--canvas); padding:36px 8px 14px; gap:6px;
+  /* clip, not hidden: a hidden box still scrolls under focus or scrollIntoView, which carried the
+     wordmark off the top. The nav list scrolls inside instead. */
+  overflow:clip;
 }
 html[data-nyora-platform="desktop"] .brand { padding:0 12px 14px; letter-spacing:0; font-size:26px; flex-shrink:0; }
 html[data-nyora-platform="desktop"] .brand .logo-img { display:none; }
@@ -224,8 +227,11 @@ html[data-nyora-platform="desktop"] .topbar { padding:0 28px; border-bottom:1px 
 .desktop-header-search kbd { font-family:var(--font-mono); font-size:9px; font-weight:600; color:var(--muted); padding:2px 5px; border-radius:4px; background:var(--paper); border:1px solid var(--line); }
 html[data-nyora-platform="desktop"] body:not([data-route="search"]) #searchForm { display:none; }
 html[data-nyora-platform="desktop"] body[data-route="search"] .desktop-header-search { display:none; }
-html[data-nyora-platform="desktop"] .view { padding:24px 28px 40px; }
-html[data-nyora-platform="desktop"] body:not(.reader-active) .view > .section-header:first-child { align-items:flex-end; margin:0 -28px 20px; padding:0 28px 14px; border-bottom:1px solid var(--line); }
+/* --view-pad-x is the view's side padding. The page header's hairline bleeds to the pane edges by
+   exactly that much, so the view never scrolls sideways (a classic Windows scrollbar would show). */
+html:root[data-nyora-platform="desktop"] { --view-pad-x:28px; }
+html[data-nyora-platform="desktop"] .view { padding:24px var(--view-pad-x) 40px; }
+html[data-nyora-platform="desktop"] body:not(.reader-active) .view > .section-header:first-child { align-items:flex-end; margin:0 calc(-1 * var(--view-pad-x)) 20px; padding:0 var(--view-pad-x) 14px; border-bottom:1px solid var(--line); }
 html[data-nyora-platform="desktop"] .view > .section-header:first-child h2,
 html[data-nyora-platform="desktop"] :is(.explore-home,.discover) > .section-header:first-child h2,
 html[data-nyora-platform="desktop"] .page-title,
@@ -264,24 +270,24 @@ html[data-nyora-platform="desktop"] body:is(.nav-rail,.nav-folded) .desktop-comm
 html[data-nyora-platform="desktop"] body:is(.nav-rail,.nav-folded) .desktop-command-trigger > span { display:block; font-size:10px; }
 html[data-nyora-platform="desktop"] body:is(.nav-rail,.nav-folded) .desktop-command-trigger kbd { display:none; }
 @media (min-width:761px) and (max-width:1100px) {
-  html:root[data-nyora-platform="desktop"] { --sidebar-w:180px; }
+  html:root[data-nyora-platform="desktop"] { --sidebar-w:180px; --view-pad-x:20px; }
   html[data-nyora-platform="desktop"] .sidebar { padding-inline:10px; }
-  html[data-nyora-platform="desktop"] .view { padding:20px; }
+  html[data-nyora-platform="desktop"] .view { padding:20px var(--view-pad-x); }
   html[data-nyora-platform="desktop"] .topbar { padding-inline:20px; }
   .desktop-header-search { gap:16px; }
 }
 /* A desktop host keeps this shell below 761px (platform.capabilities.responsiveShell false):
    the sidebar folds to its rail in place of the phone drawer, header buttons and tab bar. */
 @media (max-width:760px) {
-  html:root[data-nyora-platform="desktop"] { --tap:30px; }
+  html:root[data-nyora-platform="desktop"] { --tap:30px; --view-pad-x:14px; }
   html[data-nyora-platform="desktop"] body { display:flex; }
   html[data-nyora-platform="desktop"] :is(.tabbar,.nav-toggle,.nav-scrim,.mobile-brand,.mobile-search-action,.desktop-sidebar-collapse) { display:none; }
-  html[data-nyora-platform="desktop"] .sidebar { position:sticky; height:100dvh; transform:none; transition:none; z-index:auto; overflow:auto; box-shadow:none; border-radius:0; border-inline-end:1px solid var(--line); background:var(--canvas); }
+  html[data-nyora-platform="desktop"] .sidebar { position:sticky; height:100%; transform:none; transition:none; z-index:auto; overflow:auto; box-shadow:none; border-radius:0; border-inline-end:1px solid var(--line); background:var(--canvas); }
   html[data-nyora-platform="desktop"] .topbar { padding-inline:12px; gap:8px; justify-content:flex-end; }
   .desktop-context,.desktop-header-search kbd { display:none; }
   html[data-nyora-platform="desktop"] .topbar .desktop-browser-action { display:none; }
   .desktop-header-search { gap:8px; min-width:0; padding:8px; font-size:11px; }
-  html[data-nyora-platform="desktop"] .view { padding:18px 14px 40px; }
+  html[data-nyora-platform="desktop"] .view { padding:18px var(--view-pad-x) 40px; }
   html[data-nyora-platform="desktop"] .page-title { font-size:24px; }
 }
 @media (prefers-reduced-motion:reduce) {

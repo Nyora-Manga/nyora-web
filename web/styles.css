@@ -208,7 +208,6 @@ body {
   text-rendering: optimizeLegibility;
   font-feature-settings: "tnum" 1;
   display: flex;
-  min-height: 100vh;
   overscroll-behavior-y: none;
 }
 
@@ -273,7 +272,9 @@ button { cursor: pointer; }
 .sidebar {
   width: var(--sidebar-w);
   flex: 0 0 var(--sidebar-w);
-  height: 100vh;
+  /* The shell is a frame the size of the window: sized from the body (100%), not 100vh, which
+     disagrees with it by a scrollbar or a rounding step under Windows display scaling. */
+  height: 100%;
   position: sticky;
   inset-block-start: 0;
   background: var(--canvas);
@@ -338,7 +339,7 @@ button { cursor: pointer; }
   min-width: 0;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  min-height: 100%;
   background: var(--paper);
 }
 
@@ -577,7 +578,7 @@ body.hide-search .search-form { display: none; }
 
 /* ---- segmented control ---------------------------------------------- */
 /* A paper track; the selected segment is a canvas tile with a line. */
-.seg { display: inline-flex; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 2px; gap: 2px; transition: border-color 0.14s var(--ease); }
+.seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 2px; gap: 2px; transition: border-color 0.14s var(--ease); }
 .seg:focus-within { border-color: var(--accent-focus); }
 .seg button { min-height: var(--tap); border: none; background: transparent; color: var(--muted); padding: 5px 10px; border-radius: 5px; cursor: pointer; font-weight: 400; font-size: 12px; letter-spacing: 0; font-variant-numeric: tabular-nums; transition: color 0.14s var(--ease), background 0.14s var(--ease); }
 .seg button:hover:not(.active) { color: var(--ink); }
@@ -1059,7 +1060,7 @@ body[data-route="details"] .view > .details { height: 100%; min-height: 0; }
 }
 .discover-rail .section-header { margin: 0; }
 .discover-rail-track {
-  display: flex; gap: 14px; overflow-x: auto;
+  display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden;
   scroll-snap-type: x proximity;
   /* overflow-x:auto also clips the vertical axis, which was slicing the card
      drop-shadow into a hard "divider" line. Pad the scroll box so the accent
@@ -1112,17 +1113,22 @@ body.reader-active.reader-fullscreen .sidebar {
   display: none !important;
 }
 
+/* The reader owns the whole pane: it fills the view (whatever else the pane holds, such as a
+   desktop source notice) and the view behind it never scrolls. clip, not hidden, so a page turn's
+   scrollIntoView cannot move it either. */
 body.reader-active .view {
   padding: 0;
+  position: relative;
+  overflow: clip;
+  min-height: 0;
 }
 /* the sidebar toggle is only meaningful with the desktop shell (the phone sidebar is a drawer) */
 @media (max-width: 760px) { html:not([data-nyora-platform="desktop"]) .reader-sidebar-toggle { display: none !important; } }
 
 .reader-view {
-  position: relative;
-  width: 100%;
-  height: 100vh;
-  overflow: hidden;
+  position: absolute;
+  inset: 0;
+  overflow: clip;
   display: flex;
   flex-direction: column;
 }
@@ -1133,7 +1139,7 @@ body.reader-active .view {
 }
 
 /* ---- paged / paged-rtl reader — horizontal scroll-snap track ------------ */
-.reader-paged { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.reader-paged { position: relative; flex: 1; min-height: 0; overflow: clip; }
 .reader-paged-track {
   height: 100%;
   display: flex;
@@ -1155,9 +1161,9 @@ body.reader-active .view {
   max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain;
 }
 /* fit-width: centre the page vertically when it fits; top-align + scroll when
-   it's taller than the viewport (safe center never clips the top). */
+   it's taller than the viewport (safe center never clips the top). A tall page is the reader's
+   one scroll surface, with the app's thin scrollbar inside the slide. */
 .reader-paged-track.fit-width .reader-slide { align-items: safe center; overflow-y: auto; }
-.reader-paged-track.fit-width .reader-slide::-webkit-scrollbar { display: none; }
 .reader-paged-track.fit-width .reader-slide img { width: 100%; height: auto; max-width: 100%; }
 .reader-slide img { display: block; transition: transform 0.2s var(--ease); transform-origin: center; }
 /* Paged zoom (double-tap / pinch): only the zoomed slide transforms; disable the
@@ -1177,7 +1183,7 @@ body.reader-active .view {
 }
 
 /* ---- reader loading state — page-shaped shimmer + accent spinner -------- */
-.reader-loading-screen { height: 100dvh; display: flex; flex-direction: column; }
+.reader-loading-screen { height: 100%; display: flex; flex-direction: column; }
 .reader-loading {
   position: relative; flex: 1; min-height: 0;
   display: grid; place-items: center; padding: 22px;
@@ -1885,7 +1891,7 @@ body.reader-active .view {
   .source-select-main .sub { font-size: 13px; font-weight: 500; color: var(--text-dim); }
   .browse-head-actions {
     flex: 1 1 100%; justify-content: space-between; gap: 8px;
-    overflow-x: auto; padding-bottom: 2px; scrollbar-width: none;
+    overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; scrollbar-width: none;
   }
   .browse-head-actions::-webkit-scrollbar { display: none; }
   .browse-head-actions .seg {
@@ -2727,7 +2733,7 @@ body.reader-active .view {
     line-height: 1.25;
   }
   .wlc-features li::before { inset-inline-start: 10px; }
-  .wlc-community { margin-top: 14px; min-height: 40px; }
+  .wlc-community { margin-top: 14px; min-height: max(40px, var(--tap)); }
   .wlc-auth { padding: 22px; border-radius: 10px; }
   .wlc-google { height: 52px; border-radius: 10px; }
   .wlc-ghost { min-height: 46px; border-radius: 8px; }
@@ -3049,7 +3055,7 @@ input.m3-range::-moz-range-thumb {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 30px;
+  min-height: var(--tap);
   padding: 0 10px;
   border-radius: 3px;
   border: 1px solid var(--line);
@@ -3359,7 +3365,7 @@ body.hide-card-titles .card .cover { border-radius: 7px; border: 1px solid var(-
 .wlc-auth, .wlc-prefs { border: 1px solid var(--line); border-radius: var(--radius); box-shadow: none; }
 .wlc-auth-head, .wlc-prefs-kicker { color: var(--faint); }
 .wlc-input {
-  height: 40px;
+  height: max(40px, var(--tap));
   border: 1px solid var(--line);
   border-radius: 0;
   background: var(--paper); --autofill-surface: var(--paper);
