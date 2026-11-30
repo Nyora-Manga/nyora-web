@@ -21,6 +21,7 @@ test('AI worker updates version their requests and update the app and service wo
     const files = {
       'web/boot/migrate.js': '/* migration */',
       'web/boot/theme.js': '/* theme */',
+      'web/boot/splash.js': '/* splash */',
       'web/app.js': "import {colorizePage} from './core/colorize/engine.js'; globalThis.colorizePage=colorizePage; import {translatePage} from './core/translate/engine.js'; globalThis.translatePage=translatePage;",
       'web/core/store.js': 'export const store={get:()=>({})};',
       'web/core/platform.js': 'export const platform={translationBubbleLayout:false};',

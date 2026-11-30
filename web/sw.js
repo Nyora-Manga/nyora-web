@@ -34,6 +34,7 @@ const SHELL_ASSETS = [
   '/env.js',
   '/boot/migrate.js',
   '/boot/theme.js',
+  '/boot/splash.js',
   '/app.js',
   '/core/motion.js',
   '/vendor/gsap.min.js',
