@@ -40,17 +40,6 @@
   .source-row:has(.desktop-verify-source) { grid-template-columns: 38px minmax(0, 1fr); }
   .source-row:has(.desktop-verify-source) .row-actions { grid-column: 1 / -1; width: 100%; justify-content: flex-end; }
 }
-#desktop-dismiss-community {
-  flex: 0 0 36px; width: 36px; height: 36px; padding: 0; border: 0;
-  border-radius: 50%; background: transparent; color: var(--text-dim);
-  font: inherit; font-size: 24px; line-height: 1; cursor: pointer;
-}
-#desktop-dismiss-community:hover { background: var(--surface2); color: var(--text); }
-#desktop-dismiss-community:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
-#desktop-dismiss-community:disabled { opacity: .5; cursor: wait; }
-.desktop-community-links { display: flex; align-items: center; flex: 0 0 auto; gap: 10px; }
-html:not([data-community-links="shown"]) .desktop-community-links { display: none; }
-@media (max-width: 760px) { .desktop-community-links { display: none; } }
 .desktop-about { max-width: 640px; padding-block: 8px; }
 .desktop-about > p { margin: 8px 0 16px; }
 .desktop-about-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
@@ -208,7 +197,6 @@ html[data-nyora-platform="desktop"] .topbar { padding:0 28px; border-bottom:1px 
 .desktop-context:empty { display:none; }
 .desktop-header-search { display:flex; align-items:center; gap:40px; border:1px solid var(--line); border-radius:var(--radius-sm); padding:6px 10px; background:var(--canvas); color:var(--muted); font:inherit; font-size:12px; cursor:pointer; }
 .desktop-header-search kbd { font-family:var(--font-mono); font-size:9px; font-weight:600; color:var(--muted); padding:2px 5px; border-radius:4px; background:var(--paper); border:1px solid var(--line); }
-html[data-nyora-platform="desktop"] .desktop-community-links { display:none; }
 html[data-nyora-platform="desktop"] body:not([data-route="search"]) #searchForm { display:none; }
 html[data-nyora-platform="desktop"] body[data-route="search"] .desktop-header-search { display:none; }
 html[data-nyora-platform="desktop"] .view { padding:24px 28px 40px; }
