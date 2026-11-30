@@ -373,13 +373,7 @@ function runPage(bitmap, lang, onProgress) {
     pending.set(id, { resolve, reject, onProgress });
     try {
       if (!worker) throw new DOMException('Translation stopped', 'AbortError');
-<<<<<<< ours
       worker.postMessage({ type: 'page', id, bitmap, lang, bubbleLayout: platform.translationBubbleLayout }, [bitmap]);
-||||||| base
-    worker.postMessage({ type: 'page', id, bitmap, lang }, [bitmap]);
-=======
-      worker.postMessage({ type: 'page', id, bitmap, lang }, [bitmap]);
->>>>>>> theirs
     } catch (error) {
       pending.delete(id);
       bitmap.close();
@@ -392,14 +386,7 @@ function runPage(bitmap, lang, onProgress) {
 // it picks the OCR engine in the worker and the MT source language. onUpdate
 // streams Android's state machine: detected boxes with OCR progress counts,
 // then a 'translate' stage, then the final translated texts (progress:null).
-<<<<<<< ours
-export async function translatePage({ url, headers, target, source = 'ja', title, onUpdate, shouldProcess, signal: pageSignal }) {
-||||||| base
-export async function translatePage({ url, headers, target, source = 'ja', title, onUpdate }) {
-  await ensureWorker();
-=======
 export async function translatePage({ url, headers, target, source = 'ja', title, onUpdate, shouldProcess, signal: pageSignal, ocrOnly = false }) {
->>>>>>> theirs
   const runGeneration = generation;
   const signal = pageSignal ? AbortSignal.any([fetchController.signal, pageSignal]) : fetchController.signal;
   const checkActive = () => {
@@ -418,39 +405,12 @@ export async function translatePage({ url, headers, target, source = 'ja', title
     blocksP = ocrQueue.then(() => runSharedInference('translate', releaseTranslatorWorker, async () => {
       checkActive();
       if (shouldProcess && !shouldProcess()) throw new DOMException('Page left the viewport', 'AbortError');
-<<<<<<< ours
-      await ensureWorker();
-      checkActive();
-      if (shouldProcess && !shouldProcess()) throw new DOMException('Page left the viewport', 'AbortError');
-      const bmp = await fetchBitmap(url, headers, signal);
-      try { checkActive(); } catch (error) { bmp.close(); throw error; }
-      return runPage(bmp, source, (m) => {
-        if (onUpdate && generation === runGeneration) {
-          update({
-            blocks: m.boxes || [],
-            texts: null,
-            progress: { stage: 'ocr', done: m.done, total: m.total },
-          });
-        }
-      });
-||||||| base
-    blocksP = fetchBitmap(url, headers).then((bmp) => runPage(bmp, source, (m) => {
-      if (onUpdate) {
-        onUpdate({
-          blocks: m.boxes || [],
-          texts: null,
-          progress: { stage: 'ocr', done: m.done, total: m.total },
-        });
-      }
-    }));
-    ocrCache.set(ocrKey, blocksP);
-    blocksP.catch(() => ocrCache.delete(ocrKey));
-=======
       const reportModels = progress => update({ blocks: [], texts: null, progress });
       modelProgressCb = reportModels;
       try {
         await ensureWorker();
         checkActive();
+        if (shouldProcess && !shouldProcess()) throw new DOMException('Page left the viewport', 'AbortError');
         update({ blocks: [], texts: null, progress: { stage: 'loading', label: 'Loading page…' } });
         const bmp = await fetchBitmap(url, headers, signal);
         try { checkActive(); } catch (error) { bmp.close(); throw error; }
@@ -467,7 +427,6 @@ export async function translatePage({ url, headers, target, source = 'ja', title
       } finally {
         if (modelProgressCb === reportModels) modelProgressCb = null;
       }
->>>>>>> theirs
     }, { signal, shouldProcess }));
     ocrQueue = blocksP.catch(() => {});
     remember(ocrCache, ocrKey, blocksP);
@@ -479,16 +438,11 @@ export async function translatePage({ url, headers, target, source = 'ja', title
     update({ blocks, texts: [], progress: null });
     return { blocks, texts: [] };
   }
-<<<<<<< ours
-||||||| base
-  if (onUpdate) onUpdate({ blocks, texts: null, progress: { stage: 'translate' } });
-=======
   if (ocrOnly) {
     const texts = blocks.map(block => block.text);
     update({ blocks, texts, progress: null });
     return { blocks, texts };
   }
->>>>>>> theirs
   update({ blocks, texts: null, progress: { stage: 'translate' } });
 
   // Character-name glossary (the "Fetch series context" pref). Resolve the

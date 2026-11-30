@@ -6,15 +6,8 @@
 //  router : hash router. navigate(name, params) -> '#/name?k=v'; onChange(cb);
 //           current() -> {name, params}; back(); start(routesMap, defaultName).
 
-<<<<<<< ours
 import { prefDefaults, readPrefs, writePrefs, commitPrefs, readMangaCache, writeMangaCache } from './prefs-storage.js';
-||||||| base
-const STORAGE_KEY = 'nyora.prefs';
-=======
 import { resolveInterfaceLayout } from './interface-layout.js';
-
-const STORAGE_KEY = 'nyora.prefs';
->>>>>>> theirs
 
 const WALLPAPER_ACCENT = 'wallpaper';
 const LEGACY_AUTO_ACCENT = 'auto';

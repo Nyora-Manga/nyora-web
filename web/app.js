@@ -1,9 +1,5 @@
-<<<<<<< ours
 import { mountBrowserDesktop } from './desktop/browser-shell.js';
-||||||| base
-=======
 import { mountIOSHeader } from './ios/ios-shell.js';
->>>>>>> theirs
 // Nyora Web — app shell bootstrap + router dispatch.
 //
 // router.start() only fires the onChange listener with the parsed route; it does
@@ -391,26 +387,9 @@ function buildMobileSearchPanel() {
 
 // Shared desktop destinations, arranged for one-handed phone navigation.
 // Resume reading remains available in Library and the navigation drawer.
-<<<<<<< ours
 const TABBAR_KEYS = ['library', 'discover', 'explore', 'updates', 'settings'];
 const TABBAR_ICONS = { library:'heart', discover:'home', explore:'compass', updates:'bell', settings:'settings' };
 const TABBAR_LABELS = { library:'Library', discover:'Discover', explore:'Sources', updates:'Updates', settings:'Settings' };
-||||||| base
-// Mobile bottom tab bar (app-like), styled as a floating rounded pill to match
-// the android app. Four primary destinations — Discover / Library / Explore /
-// History — with a detached circular "continue reading" reader FAB to the
-// right. The rest of the destinations live in the drawer. Shown only at the
-// phone breakpoint (CSS-gated).
-const TABBAR_KEYS = ['discover', 'library', 'explore', 'history'];
-// Bottom-nav glyphs mirroring the nyora-android design (chart / bars / compass /
-// clock), independent of the sidebar icons.
-const TABBAR_ICONS = { discover: 'trending', library: 'bars', explore: 'compass', history: 'history' };
-=======
-const TABBAR_KEYS = ['discover', 'library', 'explore', 'history'];
-// Bottom-nav glyphs mirroring the nyora-android design (chart / bars / compass /
-// clock), independent of the sidebar icons.
-const TABBAR_ICONS = { discover: 'trending', library: 'bars', explore: 'compass', history: 'history' };
->>>>>>> theirs
 function buildTabbar() {
   const bar = $('#tabbar');
   if (!bar) return;
