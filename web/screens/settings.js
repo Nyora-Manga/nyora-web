@@ -147,8 +147,8 @@ function buildAppearance() {
     section.append(el('aside', { class: 'reading-appearance-preview', 'aria-label': 'Live appearance preview' },
       el('span', { class: 'reading-preview-marker', 'aria-hidden': 'true' }),
       el('span', { class: 'reading-preview-label' }, 'LIVE PREVIEW'),
-      el('h3', null, 'Your reading room'),
-      el('p', null, 'A little space for your next chapter.')));
+      el('h3', null, 'Appearance preview'),
+      el('p', null, 'Colors and controls update as you make changes.')));
   }
   section.append(settingRow('Theme', 'System follows your OS setting and switches live.',
     segmented([{ value: 'SYSTEM', label: 'System' }, { value: 'DARK', label: 'Dark' }, { value: 'LIGHT', label: 'Light' }],
