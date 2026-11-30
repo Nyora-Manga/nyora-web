@@ -35,9 +35,9 @@ test('the PWA, first-run welcome and host-supplied settings sections live in the
     assert.match(settings, new RegExp(`\\{ id: '${id}', name: '[^']+', icon: '[\\w-]+', \\.\\.\\.sections\\.${id} \\},`), id);
   }
   const sections = await read('screens/settings-sections.js');
-  for (const id of ['downloads', 'sync', 'tracking', 'backup', 'advanced', 'about']) assert.match(sections, new RegExp(`^  ${id}: \\{ sub: '[^']+', build: build\\w+ \\},$`, 'm'), id);
-  assert.match(sections, /sync: \{ sub: 'Account, sync and restore'/);
-  assert.match(sections, /backup: \{ sub: 'Export, import and clear data'/);
+  for (const id of ['downloads', 'sync', 'tracking', 'backup', 'advanced', 'about']) assert.match(sections, new RegExp(`^  ${id}: \\{ sub: (platform\\.copy\\.\\w+ \\|\\| )?'[^']+', build: build\\w+ \\},$`, 'm'), id);
+  assert.match(sections, /sync: \{ sub: platform\.copy\.syncSub \|\| 'Account, sync and restore'/);
+  assert.match(sections, /backup: \{ sub: platform\.copy\.backupSub \|\| 'Export, import and clear data'/);
 });
 
 test('Settings AI refinement wording falls back to the browser text', async () => {

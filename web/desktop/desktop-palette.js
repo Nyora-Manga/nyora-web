@@ -1,6 +1,6 @@
 import { createDesktopCommands, searchCommands, librarySearchCommands, runCommand, shortcutGroups } from './desktop-commands.js';
 
-export function mountDesktopCommands({ router, services, files, bridge = globalThis.nyoraDesktop, toast = () => {}, document = globalThis.document, window = globalThis.window }) {
+export function mountDesktopCommands({ router, services, files, bridge = null, toast = () => {}, document = globalThis.document, window = globalThis.window }) {
   const root = document.getElementById('modalRoot');
   const sidebar = document.getElementById('sidebar');
   if (!root || !sidebar) return () => {};

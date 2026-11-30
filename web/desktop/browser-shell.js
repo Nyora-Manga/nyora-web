@@ -3,12 +3,16 @@ import { mountDesktopShell } from './desktop-shell.js';
 import { mountDesktopCommands } from './desktop-palette.js';
 import { browserLibrary, browserFiles } from './browser-services.js';
 import { toast } from '../core/ui.js';
+import { platform } from '../core/platform.js';
 
-// Share the reading-room theme at every width; mount the Electron shell on desktop.
-// Rebuild the mobile drawer
-// when crossing the breakpoint so neither layout leaves dead or duplicate links.
+// The desktop shell and command palette on wide windows, and the phone drawer below 761px. A host
+// without the responsive shell (platform.capabilities.responsiveShell) keeps the desktop shell at
+// every width. The drawer is rebuilt when crossing the breakpoint so neither layout leaves dead or
+// duplicate links.
+const always = { matches: true, addEventListener() {}, removeEventListener() {} };
+
 export function mountBrowserDesktop({ router, store, buildSidebar, syncNav, render }) {
-  const media = matchMedia('(min-width:761px)');
+  const media = platform.capabilities.responsiveShell ? matchMedia('(min-width:761px)') : always;
   let unmountShell, unmountCommands;
   function update(event) {
     unmountShell?.(); unmountCommands?.();
@@ -17,7 +21,7 @@ export function mountBrowserDesktop({ router, store, buildSidebar, syncNav, rend
     document.body.classList.remove('nav-open');
     if (media.matches) {
       document.documentElement.dataset.nyoraPlatform = 'desktop';
-      unmountCommands = mountDesktopCommands({ router, services: browserLibrary, files: browserFiles, toast });
+      unmountCommands = mountDesktopCommands({ router, services: browserLibrary, files: browserFiles, bridge: platform.menu, toast });
       unmountShell = mountDesktopShell({ router, store });
     } else document.documentElement.dataset.nyoraPlatform = 'mobile';
     syncNav(router.current().name);
@@ -29,11 +33,14 @@ export function mountBrowserDesktop({ router, store, buildSidebar, syncNav, rend
     const route = desktopRouteForShortcut(event.key);
     if (route) { event.preventDefault(); navigateDesktopRoute(router, route, document); }
   }
-  document.addEventListener('keydown', onShortcut);
+  // A host's application menu owns the route shortcuts; the browser binds them itself.
+  const offMenu = platform.menu?.onNavigate?.(route => navigateDesktopRoute(router, route, document));
+  if (!platform.menu) document.addEventListener('keydown', onShortcut);
   media.addEventListener('change', update);
   update();
   window.addEventListener('pagehide', () => {
     document.removeEventListener('keydown', onShortcut);
+    offMenu?.();
     unmountShell?.(); unmountCommands?.(); media.removeEventListener('change', update);
   }, { once: true });
 }

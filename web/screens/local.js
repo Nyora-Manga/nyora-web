@@ -12,6 +12,7 @@ import {
 } from '../core/ui.js';
 import { router } from '../core/store.js';
 import { createLocalReader } from '../core/local-reader.js';
+import { platform } from '../core/platform.js';
 import { unzipImages } from '../core/zip.js';
 
 export const meta = {
@@ -29,6 +30,7 @@ let books = [];
 let folderName = '';
 
 export function render(view, _params) {
+  if (platform.localFiles) return renderHostLibrary(view, platform.localFiles);
   if (matchMedia('(min-width:761px)').matches) return renderDesktop(view);
   view.replaceChildren();
 
@@ -87,6 +89,51 @@ function renderDesktop(view) {
     body.replaceChildren(list);
   }
   paint();
+}
+
+// A host's durable local library: it picks folders and archives with its own dialogs, keeps the
+// books and opens one by id with its reading position.
+function renderHostLibrary(view, files) {
+  const body = el('div', { class: 'local-body' });
+  const status = el('p', { role: 'status' });
+  const select = async (kind, control) => {
+    control.disabled = true;
+    try {
+      const result = await files.select(kind);
+      if (!result.cancelled) { await load(); status.textContent = (result.failures || []).join(' '); }
+    } catch (error) { status.textContent = error.message; }
+    finally { control.disabled = false; }
+  };
+  const folder = btn('Choose folder', { variant: 'accent', icon: 'folder', onClick: () => select('folder', folder) });
+  const archive = btn('Open archive', { variant: 'ghost', onClick: () => select('archive', archive) });
+  view.replaceChildren(sectionHeader('Local files', folder, archive), status, body);
+  async function load() {
+    body.replaceChildren(centerSpinner());
+    try {
+      const result = await files.list();
+      if (!view.isConnected) return;
+      const books = result.books || [];
+      body.replaceChildren(...(result.warnings || []).map(warning => el('p', { role: 'status' }, warning.message)));
+      if (!books.length) { body.append(emptyState('Choose a folder of images or CBZ/ZIP archives to read offline.')); return; }
+      const list = el('div', { class: 'list' });
+      for (const book of books) {
+        const open = btn('Read', { variant: 'ghost', onClick: async () => {
+          open.disabled = true;
+          try {
+            const opened = await files.open(book.id);
+            router.navigate('reader', createLocalReader({ ...opened, back: 'local', state: opened.state || { page: 0 } }));
+          } catch (error) { status.textContent = error.message; }
+          finally { open.disabled = false; }
+        } });
+        list.append(el('div', { class: 'row-item' },
+          el('div', { class: 'row-main' }, el('div', { class: 'name' }, book.title),
+            el('div', { class: 'sub' }, `${book.pageCount} page${book.pageCount === 1 ? '' : 's'}`)),
+          el('div', { class: 'row-actions' }, open)));
+      }
+      body.append(list);
+    } catch (error) { body.replaceChildren(errorBox(error.message)); }
+  }
+  void load();
 }
 
 async function choose(view, body) {
