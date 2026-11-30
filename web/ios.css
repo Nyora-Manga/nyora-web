@@ -73,7 +73,7 @@ html[data-ui-layout="IOS_GLASS"] .btn-icon { min-width: 44px; }
 html[data-ui-layout="IOS_GLASS"] :is(.btn-accent, .btn-tonal) { border-radius: 999px; }
 html[data-ui-layout="IOS_GLASS"] :is(input, select, textarea) { font-size: max(16px, 1rem); }
 html[data-ui-layout="IOS_GLASS"] .seg { border-radius: 13px; padding: 4px; background: var(--seg-track); }
-html[data-ui-layout="IOS_GLASS"] .seg button { border-radius: 10px; min-height: 36px; font-weight: 600; }
+html[data-ui-layout="IOS_GLASS"] .seg button { border-radius: 10px; min-height: max(36px, var(--tap)); font-weight: 600; }
 html[data-ui-layout="IOS_GLASS"] .seg button.active { background: var(--seg-active); color: var(--text); box-shadow: 0 2px 5px #0001; }
 html[data-ui-layout="IOS_GLASS"] :is(.card, .discover-rail-card .card) {
   background: transparent; box-shadow: none;

@@ -59,6 +59,11 @@ export function mountDesktopShell({ router, store, document = globalThis.documen
     collapse.title = compact ? 'Expand sidebar' : 'Collapse sidebar';
     collapse.setAttribute('aria-label', collapse.title);
   };
+  // A host without the responsive shell keeps this shell in windows narrower than the phone
+  // layout's 761px; there the sidebar folds to its icon rail.
+  const narrow = document.defaultView.matchMedia('(max-width: 760px)');
+  const fold = () => document.body.classList.toggle('nav-folded', narrow.matches);
+  narrow.addEventListener('change', fold); fold();
   const offRoute=router.onChange(update),offStore=store.subscribe(update); update();
-  return () => { offRoute(); offStore(); context.remove(); action.remove(); sourceBrowser.remove(); };
+  return () => { offRoute(); offStore(); narrow.removeEventListener('change', fold); document.body.classList.remove('nav-folded'); context.remove(); action.remove(); sourceBrowser.remove(); };
 }

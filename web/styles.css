@@ -126,6 +126,8 @@
   --sidebar-w: 232px;
   --topbar-h: 52px;
   --mobile-tabbar-h: 64px;
+  /* Smallest control: 30px tall for a pointer, 44px tap targets on phones. */
+  --tap: 30px;
   --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
   --ease-spring: cubic-bezier(0.25, 0.1, 0.25, 1);
 
@@ -512,7 +514,7 @@ body.hide-search .search-form { display: none; }
   white-space: nowrap;
   transition: color 0.14s var(--ease), border-color 0.14s var(--ease), background 0.14s var(--ease);
 }
-.chip[role="button"] { cursor: pointer; }
+.chip[role="button"] { min-height: var(--tap); cursor: pointer; }
 .chip[role="button"]:hover { background: transparent; color: var(--ink); border-color: var(--line-strong); }
 .chip.active { background: var(--accent-tint); border-color: var(--accent-line); color: var(--accent); box-shadow: none; }
 .chip.active[role="button"]:hover { background: var(--accent-hover); color: var(--accent); }
@@ -566,7 +568,7 @@ body.hide-search .search-form { display: none; }
 /* ---- stepper (number +/-) ------------------------------------------- */
 .stepper { display: inline-flex; align-items: center; gap: 2px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 2px; }
 .stepper button {
-  width: 26px; height: 26px; flex: 0 0 26px; border: none; border-radius: 5px;
+  width: var(--tap); height: var(--tap); flex: 0 0 var(--tap); border: none; border-radius: 5px;
   background: transparent; color: var(--muted); font-size: 16px; line-height: 1;
   display: grid; place-items: center; transition: background 0.14s var(--ease), color 0.14s var(--ease);
 }
@@ -578,7 +580,7 @@ body.hide-search .search-form { display: none; }
 /* A paper track; the selected segment is a canvas tile with a line. */
 .seg { display: inline-flex; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 2px; gap: 2px; transition: border-color 0.14s var(--ease); }
 .seg:focus-within { border-color: var(--accent-focus); }
-.seg button { border: none; background: transparent; color: var(--muted); padding: 5px 10px; border-radius: 5px; cursor: pointer; font-weight: 400; font-size: 12px; letter-spacing: 0; font-variant-numeric: tabular-nums; transition: color 0.14s var(--ease), background 0.14s var(--ease); }
+.seg button { min-height: var(--tap); border: none; background: transparent; color: var(--muted); padding: 5px 10px; border-radius: 5px; cursor: pointer; font-weight: 400; font-size: 12px; letter-spacing: 0; font-variant-numeric: tabular-nums; transition: color 0.14s var(--ease), background 0.14s var(--ease); }
 .seg button:hover:not(.active) { color: var(--ink); }
 .seg button.active { background: var(--canvas); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
 
@@ -1114,8 +1116,8 @@ body.reader-active.reader-fullscreen .sidebar {
 body.reader-active .view {
   padding: 0;
 }
-/* the sidebar toggle is only meaningful on desktop (mobile sidebar is a drawer) */
-@media (max-width: 760px) { .reader-sidebar-toggle { display: none !important; } }
+/* the sidebar toggle is only meaningful with the desktop shell (the phone sidebar is a drawer) */
+@media (max-width: 760px) { html:not([data-nyora-platform="desktop"]) .reader-sidebar-toggle { display: none !important; } }
 
 .reader-view {
   position: relative;
@@ -1276,7 +1278,7 @@ body.reader-active .view {
 }
 @media (max-width: 760px) {
   .reader-bar.top .reader-actions { gap: 2px; }
-  .reader-bar.top .reader-btn { width: 40px; height: 40px; }
+  .reader-bar.top .reader-btn { width: var(--tap); height: var(--tap); }
 }
 .reader-view .reader-bar.bottom {
   inset-block-end: max(10px, env(safe-area-inset-bottom));
@@ -1434,12 +1436,12 @@ body.reader-active .view {
     padding: 6px 10px;
     gap: 6px;
   }
-  .reader-bar .reader-btn { width: 42px; height: 42px; }
+  .reader-bar .reader-btn { width: var(--tap); height: var(--tap); }
   .reader-bar .reader-counter { font-size: 16px; min-width: 72px; }
   /* De-clutter the top-right on phones: the sidebar toggle has no sidebar to
      toggle here, and native fullscreen is unreliable on mobile browsers — drop
      both so only auto-scroll, bookmark, chapters and settings remain. */
-  .reader-bar.top .reader-sidebar-toggle,
+  html:not([data-nyora-platform="desktop"]) .reader-bar.top .reader-sidebar-toggle,
   .reader-bar.top .reader-fs-toggle { display: none; }
   .reader-bar.top .reader-actions { gap: 8px; }
   .reader-bar.top .reader-title .t-chapter { font-size: 15px; }
@@ -1651,7 +1653,7 @@ body.reader-active .view {
   font-size: 18px; font-weight: 500;
 }
 .modal-head h3 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.modal-head .icon-btn { flex: 0 0 36px; width: 36px; height: 36px; }
+.modal-head .icon-btn { flex: 0 0 max(36px, var(--tap)); width: max(36px, var(--tap)); height: max(36px, var(--tap)); }
 .modal-body { padding: 16px 22px; overflow-y: auto; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 8px 22px 20px; }
 
@@ -1712,6 +1714,7 @@ body.reader-active .view {
   :root, :root[data-theme] {
     --topbar-h: 56px;
     --mobile-tabbar-h: 64px;
+    --tap: 44px;
   }
   body { display: block; background: var(--bg); }
 
@@ -1734,7 +1737,7 @@ body.reader-active .view {
 
   .mobile-brand {
     display: inline-flex; align-items: center; gap: 9px; order: 1;
-    min-width: 0; flex: 1 1 auto; height: 40px;
+    min-width: 0; flex: 1 1 auto; height: var(--tap);
     border: 0; background: transparent; color: var(--text);
     padding: 0; font-family: var(--font-display); font-weight: 400; font-size: 22px; letter-spacing: 0;
     transition: opacity 0.16s var(--ease);
@@ -1746,7 +1749,7 @@ body.reader-active .view {
   /* nav toggle + search: minimal ghost icon buttons, hairline, no accent fill */
   .nav-toggle {
     display: inline-flex; align-items: center; justify-content: center;
-    width: 40px; height: 40px; flex: 0 0 40px; padding: 0; order: 3; gap: 0;
+    width: var(--tap); height: var(--tap); flex: 0 0 var(--tap); padding: 0; order: 3; gap: 0;
     border: 1px solid var(--line); border-radius: var(--radius-sm);
     background: transparent; color: var(--text); box-shadow: none;
     transition: background 0.16s var(--ease), border-color 0.16s var(--ease);
@@ -1756,7 +1759,7 @@ body.reader-active .view {
   .nav-toggle-label { display: none; }   /* icon-only on mobile, minimal */
   .mobile-search-action {
     display: inline-flex; align-items: center; justify-content: center;
-    width: 40px; height: 40px; flex: 0 0 40px; order: 2;
+    width: var(--tap); height: var(--tap); flex: 0 0 var(--tap); order: 2;
     border: 1px solid var(--line); border-radius: var(--radius-sm);
     background: transparent; color: var(--text); box-shadow: none;
     transition: background 0.16s var(--ease), border-color 0.16s var(--ease);
@@ -1844,10 +1847,12 @@ body.reader-active .view {
   .section-header .icon { width: 20px; height: 20px; color: var(--text-dim); opacity: 1; }
 
   /* tap targets */
-  .btn { min-height: 40px; }
-  .nav-item, .tab, .chip[role="button"] { min-height: 44px; }
+  .btn { min-height: var(--tap); }
+  .icon-btn { width: var(--tap); flex-basis: var(--tap); }
+  .nav-item, .tab, .chip[role="button"] { min-height: var(--tap); }
+  .chip[role="button"], .seg button { min-width: var(--tap); justify-content: center; }
   .btn:active, .btn-accent:active { transform: scale(0.98); }
-  .btn-sm { min-height: 32px; }
+  .btn-sm { min-height: var(--tap); }
   .chip[role="button"]:active, .tab:active { transform: scale(0.98); }
 
   /* ---- cover grid: framed covers, title + chips below, no overlays --- */
@@ -1908,11 +1913,11 @@ body.reader-active .view {
   }
   .browse-head-actions::-webkit-scrollbar { display: none; }
   .browse-head-actions .seg {
-    flex: 1 1 auto; min-width: 240px; height: 42px; border-radius: 10px; padding: 4px;
+    flex: 1 1 auto; min-width: 240px; border-radius: 10px; padding: 2px;
     background: var(--surface1); border: 1px solid var(--border);
   }
   .browse-head-actions .seg button { flex: 1 1 auto; border-radius: 7px; font-size: 14px; font-weight: 600; }
-  .browse-head-actions .icon-btn { border-radius: 10px; height: 42px; width: 42px; flex-basis: 42px; }
+  .browse-head-actions .icon-btn { border-radius: 10px; height: var(--tap); width: var(--tap); flex-basis: var(--tap); }
   .browse-searchbar {
     position: sticky; inset-block-start: calc(var(--topbar-h) - 1px); z-index: 8;
     margin: -4px 0 18px; padding: 10px 0; background: var(--bg);
@@ -1930,7 +1935,7 @@ body.reader-active .view {
   }
   .details-head { grid-template-columns: 1fr; gap: 20px; padding: 18px 20px 24px; }
   .details-back, .details-backbar .icon-btn {
-    inset-block-start: 14px; inset-inline-start: 16px; width: 40px; height: 40px;
+    inset-block-start: 14px; inset-inline-start: 16px; width: var(--tap); height: var(--tap);
     background: color-mix(in srgb, var(--bg) 62%, transparent); border: 1px solid var(--hairline);
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   }
@@ -2002,13 +2007,13 @@ body.reader-active .view {
   }
   body[data-route="library"] .library-sort-row { margin-bottom: 18px !important; }
   body[data-route="library"] .library-sort-row .seg {
-    width: 100%; height: 40px; padding: 3px; border-radius: var(--radius-sm);
+    width: 100%; padding: 2px; border-radius: var(--radius-sm);
     background: var(--paper); border: 1px solid var(--line);
   }
   body[data-route="library"] .library-sort-row .seg button { flex: 1 1 0; border-radius: 5px; font-size: 13px; font-weight: 500; }
   body[data-route="library"] .library-filter-row { margin-bottom: 26px !important; gap: 8px; }
   body[data-route="library"] .library-filter-row .chip {
-    min-height: 32px; padding: 0 10px; border-radius: 3px;
+    min-height: var(--tap); padding: 0 10px; border-radius: 3px;
     background: transparent; border: 1px solid var(--line);
     color: var(--muted); font-size: 10px; font-weight: 600;
   }
@@ -2111,7 +2116,7 @@ body.reader-active .view {
 }
 
 .search-field-v2 input {
-  flex: 1;
+  flex: 1; align-self: stretch;
   border: none;
   background: transparent;
   outline: none;
@@ -2199,7 +2204,7 @@ body.reader-active .view {
   body[data-route="search"] .search-field-v2 input { font-size: 16px; font-weight: 500; }
   body[data-route="search"] .search-field-v2 input::placeholder { color: var(--text-faint); }
   body[data-route="search"] .search-field-v2 .btn {
-    height: 40px; min-height: 40px; padding: 0 16px; font-size: 13px; font-weight: 600;
+    height: var(--tap); min-height: var(--tap); padding: 0 16px; font-size: 13px; font-weight: 600;
   }
   body[data-route="search"] .search-status { margin: 0 0 18px !important; }
   body[data-route="search"] .empty {
@@ -2789,7 +2794,7 @@ body.reader-active .view {
   /* "Show all" stays a ghost button. */
   .section-header .btn.btn-ghost { background: transparent; border: 1px solid transparent; border-radius: 0; padding: 0 6px; color: var(--muted); }
   .section-header .btn.btn-ghost:hover { background: var(--hover); color: var(--ink); border-color: transparent; }
-  .discover-hero-actions .btn { border-radius: 0; min-height: 40px; padding-inline: 14px; }
+  .discover-hero-actions .btn { border-radius: 0; min-height: var(--tap); padding-inline: 14px; }
   .discover-hero-actions .btn:active { transform: none; }
   .card:active .cover { transform: none; }
 }
@@ -3119,7 +3124,7 @@ body.reader-active .toast {
   border-radius: 0;
   background: var(--paper); --autofill-surface: var(--paper);
   border-color: var(--line);
-  height: 36px;
+  height: max(36px, var(--tap));
   font-size: 13px;
 }
 .field textarea { height: auto; }
@@ -3192,7 +3197,7 @@ body.reader-active .toast {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
+  min-height: var(--tap);
   padding: 4px 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -3278,17 +3283,16 @@ body.no-blur *, body.no-blur *::before, body.no-blur *::after {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-/* Icon-only navigation rail (desktop). */
-@media (min-width: 761px) {
-  body.nav-rail { --sidebar-w: 64px; }
-  body.nav-rail .sidebar { width: 64px; flex-basis: 64px; padding: 36px 8px 16px; align-items: center; }
-  body.nav-rail .brand { justify-content: center; padding-inline: 0; font-size: 24px; font-weight: 600; }
-  body.nav-rail .brand .brand-text, body.nav-rail .brand .brand-dot { display: none; }
-  body.nav-rail .brand .brand-initial { display: inline; }
-  body.nav-rail .nav-label { height: 0; padding: 8px 0 0; margin-top: 8px; overflow: hidden; color: transparent; }
-  body.nav-rail .nav-item { justify-content: center; width: 40px; height: 34px; min-height: 34px; padding: 0; gap: 0; }
-  body.nav-rail .nav-item span:not(.icon) { display: none; }
-}
+/* Icon-only navigation rail: the desktop sidebar collapsed (nav-rail), or folded in a desktop
+   host's window narrower than 761px (nav-folded). Phones keep the labelled drawer. */
+:where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) { --sidebar-w: 64px; }
+:where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .sidebar { width: 64px; flex-basis: 64px; padding: 36px 8px 16px; align-items: center; }
+:where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .brand { justify-content: center; padding-inline: 0; font-size: 24px; font-weight: 600; }
+:where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .brand :is(.brand-text, .brand-dot) { display: none; }
+:where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .brand .brand-initial { display: inline; }
+:where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .nav-label { height: 0; padding: 8px 0 0; margin-top: 8px; overflow: hidden; color: transparent; }
+:where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .nav-item { justify-content: center; width: 40px; height: 34px; min-height: 34px; padding: 0; gap: 0; }
+:where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .nav-item span:not(.icon) { display: none; }
 /* Custom accent color swatch (settings). */
 .accent-picker {
   width: 32px;
@@ -3311,7 +3315,7 @@ body.no-blur *, body.no-blur *::before, body.no-blur *::after {
 
 @media (max-width: 760px) {
   .nav-toggle, .mobile-search-action {
-    width: 40px; height: 40px; flex-basis: 40px;
+    width: var(--tap); height: var(--tap); flex-basis: var(--tap);
     border: 1px solid var(--line); border-radius: var(--radius-sm);
     background: transparent;
   }
@@ -3469,7 +3473,7 @@ body.hide-card-titles .card .cover { border-radius: 7px; border: 1px solid var(-
 
 /* ---- text field (standalone input.input) -------------------------------- */
 input.input, textarea.input {
-  height: 36px;
+  height: max(36px, var(--tap));
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 0;
@@ -3747,7 +3751,7 @@ input.input:focus {
   .reader-view .reader-bar.top { flex-wrap: wrap; gap: 8px; }
   .reader-view .reader-bar.top .reader-title-group { max-width: 100%; }
   .reader-view .reader-bar.top .reader-actions { margin-inline-start: auto; max-width: 100%; gap: 2px; }
-  .reader-view .reader-bar.top .reader-actions .reader-btn { width: 40px; height: 40px; min-width: 40px; }
+  .reader-view .reader-bar.top .reader-actions .reader-btn { width: var(--tap); height: var(--tap); min-width: var(--tap); }
 }
 
 /* ======================================================================
@@ -3818,7 +3822,7 @@ body[data-route="suggestions"] .suggest-section .section-header h2 {
 }
 
 /* Reader controls follow the button shapes; the page counter is a mono badge. */
-.reader-bar .reader-btn { width: 36px; height: 36px; border-radius: var(--radius-sm); }
+.reader-bar .reader-btn { width: max(36px, var(--tap)); height: max(36px, var(--tap)); border-radius: var(--radius-sm); }
 .reader-bar .reader-btn .icon, .reader-bar .reader-btn .icon svg { width: 20px; height: 20px; }
 .reader-bar .reader-btn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 .reader-bar .reader-btn.active,
@@ -3826,6 +3830,7 @@ body[data-route="suggestions"] .suggest-section .section-header h2 {
 .reader-bar .reader-btn.active .icon { color: var(--accent); }
 .reader-bar .reader-counter {
   font-family: var(--font-mono); font-size: 10px; font-weight: 600; letter-spacing: 0.6px;
+  display: inline-grid; place-items: center; min-height: var(--tap);
   border-radius: 4px; background: var(--accent-tint); color: var(--ink);
 }
 .reader-bar .reader-counter:hover { background: var(--accent-hover); color: var(--ink); }

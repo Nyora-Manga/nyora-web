@@ -19,6 +19,7 @@
     "refresh:series": "node scripts/refresh-series.mjs",
     "test:catalogue": "node tests/series.browser.mjs",
     "test:mobile": "node tests/mobile-ui.browser.mjs",
+    "test:responsive": "node tests/responsive-audit.browser.mjs",
     "test:mobile-stability": "node tests/mobile-stability.browser.mjs",
     "test:ios": "node tests/ios-layout.browser.mjs",
     "dev": "python3 scripts/dev-server.py",
