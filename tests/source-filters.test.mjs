@@ -8,6 +8,12 @@ const options = { multipleTags: true, tagsExclusion: true, searchWithFilters: tr
   tags: [{ key: 'id-1', title: 'Adventure' }, { key: 'id-2', title: 'Drama' }],
   filters: [{ name: 'Sort', typeName: 'text', values: ['ALPHABETICAL', 'UPDATED'] }, { name: 'State', typeName: 'text', values: ['ONGOING', 'FINISHED'] }, { name: 'Year', typeName: 'text', values: [] }] };
 
+test('a temporary genre outage keeps the applied genre keys while sorting changes', () => {
+  assert.deepEqual(filters.toWireFilters({ Tags: ['id-1'], Sort: 'ALPHABETICAL' }, { ...options, tags: [], tagsUnavailable: true }), [
+    { name: 'Tags', type: 'text', value: 'id-1' }, { name: 'Sort', type: 'text', value: 'ALPHABETICAL' },
+  ]);
+});
+
 test('genre selection keeps include and exclude mutually exclusive and preserves opaque keys', () => {
   const draft = { Tags: ['id-1'], 'Excluded tags': [] };
   const next = filters.setTag(draft, 'id-1', 'exclude', options);

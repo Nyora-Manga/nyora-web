@@ -49,6 +49,13 @@ export function openSourceFilters({ el, btn, modal, api, source, filters, query,
     }
     body.append(heading, controls);
     if (!options.searchWithFilters && ((options.filters||[]).length || options.tags?.length)) body.appendChild(el('p',{class:'hint'},'This source supports filters or title search separately.'));
+    // The source answered without its genre list (a temporary outage). The other filters still work,
+    // and the draft keeps any genres already chosen until the list loads again.
+    if (options.tagsUnavailable) {
+      body.appendChild(el('div', {class:'source-filter-genre-retry'},
+        el('p', {class:'hint',role:'status'}, 'Genres could not be loaded. You can still use the other filters.'),
+        btn('Retry genres', {variant:'ghost',onClick:event=>{event.currentTarget.disabled=true;load();}})));
+    }
     if (options.tags?.length) {
       const count = el('span',{class:'hint','aria-live':'polite'});
       const list = el('div',{class:'source-filter-genres',role:'group','aria-label':'Genres'});
@@ -123,7 +130,7 @@ export function openSourceFilters({ el, btn, modal, api, source, filters, query,
     try {
       options=optionCache.get(source.id) || await api.sourceFilters(source.id);
       if(!Array.isArray(options?.filters)||!Array.isArray(options?.tags))throw new Error('Invalid filter response');
-      optionCache.set(source.id,options);
+      if (!options.tagsUnavailable) optionCache.set(source.id,options);
       if(body.isConnected)render();
     } catch {
       if(body.isConnected)body.replaceChildren(el('p',{class:'hint',role:'alert'},'Could not load filters from this source.'),btn('Retry',{variant:'accent',onClick:()=>{body.replaceChildren(el('p',{class:'hint'},'Loading source filters…'));load();}}));

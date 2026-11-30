@@ -11,7 +11,7 @@ export function toWireFilters(draft, options) {
   const wire = [], keys = new Set((options.tags || []).map(tag => tag.key));
   for (const name of ['Tags', 'Excluded tags']) {
     if (name === 'Excluded tags' && !options.tagsExclusion) continue;
-    let selected = [...new Set((draft[name] || []).filter(key => keys.has(key)))];
+    let selected = [...new Set((draft[name] || []).filter(key => options.tagsUnavailable || keys.has(key)))];
     if (name === 'Tags' && !options.multipleTags) selected = selected.slice(0,1);
     if (name === 'Excluded tags') selected = selected.filter(key => !(draft.Tags || []).includes(key));
     if (selected.length) wire.push({name,type:'text',value:selected.join(',')});
