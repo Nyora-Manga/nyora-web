@@ -1,0 +1,5 @@
+# Reader read-aloud
+
+User requested TTS and asked us to research reader preferences. Firsthand ReadYou issue 1186 requests pause/resume, skip and highlighting; r/manga/nr3v5f describes accessibility, voice quality and rate needs. Use device speech voices with matching languages, speed, bubble navigation, transcript and an active-bubble outline. Speak translations when enabled, otherwise original OCR. Continue within the chapter by default, with an explicit toggle. Never start on page load; preparing OCR is followed by a Play gesture. Stop on manual page/chapter changes, leaving the reader, and hiding the tab. Voice quality is device-dependent, reading order is a geometric approximation, and background playback is not promised.
+
+Reuse the existing OCR pipeline and caches. Original-only extraction must bypass translation/refinement. Keep speech cancellation independent of shared OCR and protect all async completions against stale page/session state. Tests cover transport lifecycle, ordering, original-only extraction and browser reader integration. Build and keep the existing local frontend/helper running.
