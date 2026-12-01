@@ -32,6 +32,7 @@ import { shouldShowChangelog, showChangelog, markChangelogSeen } from './core/ch
 import { scheduleMigrations } from './core/migrations.js';
 import { initAutoSync } from './core/auto-sync.js';
 import { setupInstallPrompt, registerServiceWorker, scheduleStoragePersistence } from './core/pwa.js';
+import { scheduleReadingCleanup } from './core/reading.js';
 
 const DISCORD_URL = 'https://discord.gg/3ZBHA8RtbR';
 
@@ -503,6 +504,8 @@ if (capabilities.welcome && shouldShowWelcome()) {
 }
 
 if (capabilities.pwa) scheduleStoragePersistence();
+// The reading cache tidies itself once the app has settled: old, unread and orphaned pages go.
+scheduleReadingCleanup(15000);
 // A host that checks source access itself shows a notice while a source needs a check.
 if (platform.sourceAccess) mountSourceStatus(platform.sourceAccess, { router, toast });
 

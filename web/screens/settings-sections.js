@@ -10,6 +10,7 @@ import tracking from '../core/tracking.js';
 import { store } from '../core/store.js';
 import { resetPrefs } from '../core/prefs-storage.js';
 import { platform } from '../core/platform.js';
+import { clearReadingCache } from '../core/reading.js';
 import { mountRuntimePanel } from '../desktop/runtime-panel.js';
 import { field, settingRow } from './settings-ui.js';
 
@@ -99,7 +100,7 @@ function buildBackupData() {
   const section = platform.backup ? buildPortableBackup(platform.backup) : buildBrowserBackup();
   section.append(el('h2', { style: { marginTop: '28px' } }, 'Data'));
   section.append(settingRow('Clear history', `Removes your reading history from ${place()}. Your library, bookmarks and downloads are kept.`, btn('Clear', { variant: 'ghost', class: 'btn-danger', onClick: async () => { if (await confirmDialog('Clear your entire reading history? This cannot be undone.', { title: 'Clear history', confirmLabel: 'Clear history', danger: true }) ) { try { await platform.mutate(() => library.clearHistory()); toast('History cleared'); } catch (e) { failed(e); } } } })));
-  section.append(settingRow('Erase everything', `Removes your library, reading history, bookmarks and collections from ${place()}. This cannot be undone.`, btn('Erase', { variant: 'ghost', class: 'btn-danger', onClick: async () => { if (await confirmDialog(`Erase your library, reading history, bookmarks and collections from ${place()}? This cannot be undone.`, { title: 'Erase everything', confirmLabel: 'Erase everything', danger: true }) ) { try { await platform.mutate(() => library.clearAll()); toast('Everything erased'); } catch (e) { failed(e); } } } })));
+  section.append(settingRow('Erase everything', `Removes your library, reading history, bookmarks and collections from ${place()}. This cannot be undone.`, btn('Erase', { variant: 'ghost', class: 'btn-danger', onClick: async () => { if (await confirmDialog(`Erase your library, reading history, bookmarks and collections from ${place()}? This cannot be undone.`, { title: 'Erase everything', confirmLabel: 'Erase everything', danger: true }) ) { try { await platform.mutate(() => library.clearAll()); await clearReadingCache().catch(() => {}); toast('Everything erased'); } catch (e) { failed(e); } } } })));
   return section;
 }
 
@@ -252,11 +253,12 @@ function appendBrowserStorage(section) {
     })));
 
   // Cached page/cover images (service-worker caches; safe to clear anytime).
-  section.append(settingRow('Image & API cache', 'Cached page images and chapter lists for offline reading.',
+  section.append(settingRow('Image & API cache', 'Cached page images and chapter lists for offline reading. They tidy themselves; downloads are kept.',
     btn('Clear', {
       variant: 'ghost',
       onClick: async () => {
         try {
+          await clearReadingCache();
           const keys = await caches.keys();
           const targets = keys.filter((k) => /-img$|-api$|-runtime$|-shell$/.test(k));
           await Promise.all(targets.map((k) => caches.delete(k)));

@@ -174,6 +174,9 @@ self.addEventListener('fetch', (event) => {
   if (!sameOrigin) {
     // Page & cover images straight from source / AniList CDNs.
     if (request.destination === 'image') { event.respondWith(cacheFirstImage(request, IMAGES)); return; }
+    // The reading cache fetches proxied images itself and keeps them under stable keys
+    // (core/reading-cache.js); a second copy here would only double the storage.
+    if (API_HOST.test(url.hostname) && url.pathname === '/image') return;
     // Helper API (page lists, chapter lists, details) → network-first, offline fallback.
     if (API_HOST.test(url.hostname)) { event.respondWith(networkFirst(request, API)); return; }
     return; // everything else passes through
