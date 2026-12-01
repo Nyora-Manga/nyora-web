@@ -8,7 +8,6 @@ import {
 import {
   store, router,
 } from '../core/store.js';
-import library from '../core/library.js';
 import { platform } from '../core/platform.js';
 import sync from '../core/sync.js';
 import { showPreferences } from './preferences.js';
@@ -141,18 +140,6 @@ function renderReadingRoom(view, params) {
 function buildAppearance() {
   const prefs = store.get();
   const section = el('section', { class: 'settings-section' });
-  // The preview shows the reader's own Continue-reading entry in the chosen
-  // theme, the same card the Library opens with.
-  if (wideLayout()) {
-    const last = (library.history(1).entries || [])[0];
-    const lastTitle = last && ((last.manga && last.manga.title) || last.mangaTitle);
-    const lastLine = last && [last.chapterTitle, last.total ? `Page ${Number(last.page) + 1 || 1} of ${last.total}` : null].filter(Boolean).join(' · ');
-    section.append(el('aside', { class: 'reading-appearance-preview', 'aria-label': 'Live appearance preview' },
-      el('span', { class: 'reading-preview-marker', 'aria-hidden': 'true' }),
-      el('span', { class: 'reading-preview-label' }, 'Live preview'),
-      el('h3', null, lastTitle || 'Continue reading'),
-      el('p', null, lastLine || 'Your last chapter shows here once you start reading.')));
-  }
   section.append(settingRow('Theme', 'System follows your OS setting and switches live.',
     segmented([{ value: 'SYSTEM', label: 'System' }, { value: 'DARK', label: 'Dark' }, { value: 'LIGHT', label: 'Light' }],
       ['SYSTEM', 'LIGHT', 'DARK'].includes(prefs.appearance) ? prefs.appearance : 'DARK',

@@ -47,7 +47,7 @@ try {
   });
   const metrics = {};
   const selectors = {
-    settings: ['.desktop-context', '.desktop-main-nav', '.reading-settings-categories', '.reading-settings-detail', '.reading-appearance-preview'],
+    settings: ['.desktop-context', '.desktop-main-nav', '.reading-settings-categories', '.reading-settings-detail'],
     library: ['.library-header', '.library-welcome'], sources: ['.reading-source-toolbar', '.source-tile'],
     downloads: ['.reading-room-empty'],
   };
@@ -61,7 +61,8 @@ try {
   }
   const goto=async route=>{await page.goto(host.url+'/#/'+route);await page.locator('#splash').waitFor({state:'detached'});};
   await goto('settings');
-  await page.locator('.reading-settings-detail .reading-appearance-preview').waitFor();
+  await page.locator('.reading-settings-detail .settings-section').waitFor();
+  assert.equal(await page.locator('.reading-appearance-preview').count(),0,'Appearance has no preview card');
   const category=page.locator('.reading-settings-categories');const before=await category.boundingBox();
   await page.locator('.reading-settings-detail').evaluate(el=>el.scrollTop=1000);
   assert.deepEqual(await category.boundingBox(),before,'Settings categories remain pinned while preferences scroll');
@@ -117,7 +118,7 @@ try {
   assert(await page.locator('#tabbar').isVisible());
   await page.screenshot({path:resolve(evidence,'web-mobile.png')});
   await page.setViewportSize({width:1440,height:1000});
-  await page.locator('.reading-appearance-preview').waitFor();
+  await page.locator('.reading-settings-detail .settings-section').waitFor();
   assert.equal(await page.locator('.desktop-main-nav').count(),1);
   assert.equal(await page.locator('.desktop-context').count(),1);
   // Persisted browser data drives the actual shared library controls.

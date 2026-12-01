@@ -3704,7 +3704,7 @@ input.input:focus {
 .settings-section h2, .modal .settings-section h2,
 .search-filters-label, .hint-label, .source-list .lang, .reading-source-group,
 .discover-hero-eyebrow, .changelog-version, .exp-h3, .d2-count,
-.library-resume-label, .reading-preview-label, .library-tools-field > span,
+.library-resume-label, .library-tools-field > span,
 .wlc-auth-head, .wlc-prefs-kicker, .wlc-prefs-label, .wlc-or,
 .field > label, .desktop-context, .dl-range-label {
   font-family: var(--font-mono);
@@ -3717,7 +3717,7 @@ input.input:focus {
 .section-header h2, .section-header .h2 { color: var(--muted); letter-spacing: 1.2px; }
 .settings-section h2, .modal .settings-section h2 { color: var(--muted); margin: 0 0 12px; }
 .nav-label, .nav-group-label, .wlc-auth-head, .wlc-prefs-kicker, .wlc-prefs-label,
-.discover-hero-eyebrow, .field > label, .hint-label, .exp-h3, .reading-preview-label,
+.discover-hero-eyebrow, .field > label, .hint-label, .exp-h3,
 .desktop-context, .changelog-version, .search-filters-label, .source-list .lang { color: var(--faint); }
 @media (max-width: 760px) {
   .section-header h2, .section-header .h2, .settings-section h2 {
@@ -3729,7 +3729,7 @@ h1, .page-title, body[data-route] .page-title, .details-title, .d2-title, .disco
 .modal-head h3, .settings-subheader h1, .library-resume h2, .library-welcome h2, .search-hero h2,
 .reading-room-empty h2, .d2-toolbar-l h2, .wlc-title, .wlc-prefs-title, .reader-end-title,
 .exp-banner-title, .stat-card .num, .thumb-fallback, .cover-fallback, .d2-cover-fallback,
-.desktop-command-head h2, .reading-appearance-preview h3,
+.desktop-command-head h2,
 body[data-route="suggestions"] .suggest-section .section-header h2 {
   font-family: var(--font-display);
   font-weight: 400;

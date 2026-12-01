@@ -102,7 +102,8 @@ const scenarios = [
   { name: 'history', profile: 'populated', route: 'history' },
   { name: 'downloads', profile: 'empty', route: 'downloads' },
   { name: 'settings', profile: 'empty', route: 'settings' },
-  ...settingsSections.map(s => ({ name: 'settings-' + s, profile: 'empty', route: 'settings?s=' + s })),
+  // A settings page scrolled to its end shows its last row whole: no panel or window edge cuts it.
+  ...settingsSections.map(s => ({ name: 'settings-' + s, profile: 'empty', route: 'settings?s=' + s, end: '.settings-section > :last-child' })),
   { name: 'filters', profile: 'empty', route: browseRoute, wait: '.card', dialog: true, async open(page) {
     await page.getByRole('button', { name: /^Filter & sort/ }).first().click();
     await page.getByRole('dialog').waitFor();
@@ -141,6 +142,23 @@ const profiles = {
   paged: { prefs: { reader: { mode: 'PAGED' } }, library },
   fresh: { prefs: {}, fresh: true },
 };
+
+// Scrolls every scroller holding the last matching element to its end, then measures how much of
+// that element still sits under a panel edge, the window edge or the phone tab bar.
+function lastEnd(selector) {
+  const last = [...document.querySelectorAll(selector)].filter(el => el.checkVisibility() && el.getBoundingClientRect().height > 0).pop();
+  if (!last) return null;
+  for (let a = last.parentElement; a; a = a.parentElement) if (/auto|scroll/.test(getComputedStyle(a).overflowY)) a.scrollTop = a.scrollHeight;
+  let bottom = innerHeight;
+  const tabbar = document.getElementById('tabbar');
+  if (tabbar && tabbar.checkVisibility()) bottom = Math.min(bottom, tabbar.getBoundingClientRect().top);
+  for (let a = last.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+    const s = getComputedStyle(a);
+    if (/auto|scroll|hidden|clip/.test(s.overflowY)) bottom = Math.min(bottom, a.getBoundingClientRect().bottom - parseFloat(s.borderBottomWidth));
+  }
+  const cut = last.getBoundingClientRect().bottom - bottom;
+  return cut > 1 ? { cut: Math.round(cut), el: last.tagName.toLowerCase() + '.' + [...last.classList].join('.') } : null;
+}
 
 // ---- the in-page audit ------------------------------------------------------------------------
 function inspect({ touch, desktop, reader }) {
@@ -507,6 +525,10 @@ async function run(viewport, profileName, list) {
         }
       }
       if (scenario.reader && !scenario.dialog && !report.readerState?.bars) report.issues.push({ kind: 'reader-chrome', el: '.reader-bar', detail: 'no reader bars shown' });
+      if (scenario.end) {
+        const cut = await page.evaluate(lastEnd, scenario.end);
+        if (cut) report.issues.push({ kind: 'end-unreachable', el: cut.el, detail: `last row cut ${cut.cut}px after scrolling to the end` });
+      }
       let shot = null;
       if (report.issues.length || process.env.RESPONSIVE_SHOTS) {
         shot = resolve(evidence, `${scenario.name}-${viewport.label}.png`);
