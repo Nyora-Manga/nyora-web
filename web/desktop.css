@@ -564,8 +564,6 @@ html[data-nyora-platform="desktop"] .explore-browse .source-select .medallion { 
 html[data-nyora-platform="desktop"] .explore-browse .source-select .name { white-space:normal; line-height:1.4; font-size:15px; }
 html[data-nyora-platform="desktop"] .explore-browse .browse-head { gap:12px; margin-bottom:20px; }
 html[data-nyora-platform="desktop"] .explore-browse .empty { min-height:240px; justify-content:center; }
-html[data-nyora-platform="desktop"] .explore-browse .empty-icon { width:56px; height:56px; display:grid; place-items:center; border-radius:10px; background:var(--surface2); }
-html[data-nyora-platform="desktop"] .explore-browse .empty-icon .icon { width:28px; height:28px; color:var(--accent); opacity:1; }
 html[data-nyora-platform="desktop"] .explore-browse .empty-title { font-size:18px; }
 @media (min-width:761px) and (max-width:1100px) {
   html[data-nyora-platform="desktop"] .explore-browse .browse-head { flex-wrap:wrap; }

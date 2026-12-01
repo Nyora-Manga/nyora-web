@@ -1589,12 +1589,12 @@ body.reader-active .view {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 5px; text-align: center; padding: 72px 20px; color: var(--text-dim);
 }
-/* Flat SVG icon only — no disc, no gradient, no border. Just a clean muted glyph. */
+/* The same quiet tile as the empty Library: a rose glyph on a flat raised square. */
 .empty-icon {
-  display: grid; place-items: center; margin-bottom: 14px;
-  width: auto; height: auto; background: none; border: none; border-radius: 0;
+  display: grid; place-items: center; margin-bottom: 18px;
+  width: 64px; height: 64px; background: var(--surface2); border: none; border-radius: 10px;
 }
-.empty-icon .icon { width: 44px; height: 44px; color: var(--text-faint); opacity: 0.85; }
+.empty-icon .icon { width: 28px; height: 28px; color: var(--accent); opacity: 1; }
 .empty-title { margin: 0; font-size: 15px; font-weight: 500; color: var(--text); letter-spacing: 0; }
 .empty-sub { margin: 0; font-size: 13px; color: var(--text-faint); max-width: 340px; line-height: 1.55; }
 .empty > .icon { width: 40px; height: 40px; color: var(--text-faint); opacity: 0.7; }

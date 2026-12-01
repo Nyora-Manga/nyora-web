@@ -671,7 +671,7 @@ export function emptyState(msg, iconName) {
   return el(
     'div',
     { class: 'empty' },
-    el('div', { class: 'empty-icon' }, icon(iconName || 'inbox')),
+    el('div', { class: 'empty-icon', 'aria-hidden': 'true' }, icon(iconName || 'library')),
     el('p', { class: 'empty-title' }, title),
     sub ? el('p', { class: 'empty-sub' }, sub) : null,
   );
