@@ -67,12 +67,6 @@ export const platform = {
   // Loads a cover or page image: (img, url, headers, onFail). null uses the browser loader in
   // core/ui.js (direct, then through the image proxy).
   applyImage: null,
-  // The reading cache's storage and network, as the backend contract in core/reading-pipeline.js
-  // describes (open, close, store, has, getList, putList, maintain, usage, clear). The host keeps
-  // page images, page lists and covers itself, sizes and expires them itself, and its display URLs
-  // need no revoking. null: the browser's IndexedDB cache with fetches direct or through the
-  // image proxy.
-  readingCache: null,
   // Source access checks for a host that opens a source's website in its own window:
   //   status() -> Promise<entries>    one entry per source that needs attention: { sourceId,
   //                                   phase, verificationId, manual, cookies: { state } }

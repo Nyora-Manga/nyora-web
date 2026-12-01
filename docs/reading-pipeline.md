@@ -17,11 +17,12 @@ How the reader gets its pages, why it used to refetch, and what replaced it.
 ## Design
 
 ```
-reader.js ──► core/reading.js ──► core/reading-pipeline.js ──► backend
+reader.js ──► core/reading.js ──► core/reading-pipeline.js ──► core/reading-backend.js
                  (wiring,            chapterPages / page / warm /     browser: core/reading-cache.js
                   maintenance)       preload / cover                     (IndexedDB) + fetch
-                                     core/reading-scheduler.js        desktop: platform.readingCache
-                                     (lanes, retry, backoff)             → main-process disk cache
+                                     core/reading-scheduler.js        desktop: the native bridge
+                                     (lanes, retry, backoff)             replaces the module → main-
+                                                                         process disk cache
 ```
 
 ### Keys

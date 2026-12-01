@@ -1,30 +1,23 @@
 // core/reading.js — the app's one reading pipeline (core/reading-pipeline.js), wired to this
-// host: the browser's IndexedDB cache and image fetcher, or the host's own backend when it
-// supplies platform.readingCache (the desktop keeps its cache on disk in the main process).
+// host's backend (core/reading-backend.js: IndexedDB in a browser; a host may replace that
+// module, as the desktop does to keep its cache on disk in its main process).
 //
 // It also keeps the cache tidy without anyone asking: shortly after start-up, after every so
 // many writes, and when history changes, an idle-time maintain() expires what nobody will read
 // again and resizes the cache to the room the device has.
 
 import { api } from './api.js';
-import { platform } from './platform.js';
 import library from './library.js';
-import { createReadingCache, createIdbStore, createMemoryStore, mangaKey, CACHE_POLICY } from './reading-cache.js';
-import { createReadingPipeline, createBrowserBackend, createImageFetcher } from './reading-pipeline.js';
+import { mangaKey } from './reading-cache.js';
+import { createReadingPipeline } from './reading-pipeline.js';
+import { readingBackend } from './reading-backend.js';
 
 let shared = null;
-
-function browserBackend() {
-  const store = typeof indexedDB !== 'undefined' ? createIdbStore() : createMemoryStore();
-  const cache = createReadingCache({ store, limitBytes: CACHE_POLICY.fallbackBytes });
-  const estimate = globalThis.navigator?.storage?.estimate ? () => navigator.storage.estimate() : null;
-  return createBrowserBackend({ cache, estimate, fetchBytes: createImageFetcher({ proxyUrl: (url, headers) => api.imageUrl(url, headers) }) });
-}
 
 export function readingPipeline() {
   if (!shared) {
     shared = createReadingPipeline({
-      backend: countWrites(platform.readingCache || browserBackend()),
+      backend: countWrites(readingBackend()),
       loadPages: (ref) => api.pages(ref.sourceId, ref.chapterId),
     });
   }

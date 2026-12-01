@@ -12,8 +12,8 @@
 //   cover(sourceId, manga) a cover, cached under the manga rather than its (expiring) URL.
 //
 // The storage and the network underneath are a backend with one contract, so the browser and
-// a host keep their own: the browser's is createBrowserBackend below (IndexedDB + fetch), the
-// desktop's lives in its main process (platform.readingCache).
+// a host keep their own: the browser's is createBrowserBackend below (IndexedDB + fetch, built
+// by core/reading-backend.js), the desktop's lives in its main process and replaces that module.
 //
 //   open(key)                       -> display URL | null   reference-counted; close(key) drops it
 //   close(key)
