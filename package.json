@@ -20,6 +20,7 @@
     "test:catalogue": "node tests/series.browser.mjs",
     "test:mobile": "node tests/mobile-ui.browser.mjs",
     "test:responsive": "node tests/responsive-audit.browser.mjs",
+    "test:welcome": "node tests/welcome-rain.browser.mjs",
     "test:mobile-stability": "node tests/mobile-stability.browser.mjs",
     "dev": "python3 scripts/dev-server.py",
     "test:translation": "node tests/translation-progress.browser.mjs",

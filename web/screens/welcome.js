@@ -1,10 +1,9 @@
 // Nyora Web — first-run welcome / start screen.
 //
-// A cinematic, anime-inspired night-rain landing shown once on first launch
-// when the user isn't signed in and hasn't chosen to continue as a guest.
-// Animated rain + atmospheric glow/mist + the occasional lightning flash, over
-// an auth card. Desktop-first but responsive. Email/password sign-in
-// against the self-hosted sync server, plus guest and restore actions.
+// A quiet editorial landing shown once on first launch when the user isn't
+// signed in and hasn't chosen to continue as a guest: thin flat rain falls
+// behind the hero and an auth card. Desktop-first but responsive. Email/password
+// sign-in against the self-hosted sync server, plus guest and restore actions.
 
 import { el, brandMark, toast } from '../core/ui.js';
 import { readLocal, writeLocal } from '../core/device-storage.js';
@@ -27,6 +26,26 @@ export function shouldShowWelcome() {
   } catch {
     return false;
   }
+}
+
+// Flat rain behind the welcome: thin streaks of one weight in two depths, moved by a CSS
+// transform only. Drops are spread evenly across the width (one per column, jittered), so
+// the rain never clumps. Decorative: aria-hidden, fixed, and off under reduced motion (CSS).
+export function rainBackdrop(small) {
+  const layer = (count, depth) => {
+    const node = el('div', { class: `wlc-rain-layer ${depth}` });
+    let html = '';
+    for (let i = 0; i < count; i++) {
+      const left = ((i + 0.2 + Math.random() * 0.6) / count * 100).toFixed(2);
+      const delay = (Math.random() * 4).toFixed(2);
+      html += `<span class="wlc-drop" style="left:${left}%;animation-delay:-${delay}s"></span>`;
+    }
+    node.innerHTML = html;
+    return node;
+  };
+  return el('div', { class: 'wlc-rain', 'aria-hidden': 'true' },
+    layer(small ? 8 : 36, 'is-back'),
+    layer(small ? 6 : 22, 'is-front'));
 }
 
 function markOnboarded() {
@@ -181,7 +200,9 @@ export function showWelcome(onDone) {
 
   const stage = el('div', { class: 'wlc-inner' }, hero, auth);
 
-  const overlay = el('div', { class: 'wlc', role: 'dialog', 'aria-label': 'Welcome to Nyora', 'aria-modal': 'true' }, stage);
+  const small = typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
+  const rain = rainBackdrop(small);
+  const overlay = el('div', { class: 'wlc', role: 'dialog', 'aria-label': 'Welcome to Nyora', 'aria-modal': 'true' }, rain, stage);
 
   document.documentElement.classList.add('wlc-open');
   document.body.appendChild(overlay);

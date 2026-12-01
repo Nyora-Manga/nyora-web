@@ -135,6 +135,7 @@
   --wlc-sky-1: var(--canvas);
   --wlc-sky-2: var(--paper);
   --wlc-sky-3: var(--paper);
+  --wlc-drop: color-mix(in srgb, var(--muted) 30%, transparent);
   --wlc-wordmark: var(--ink);
   --wlc-title: var(--ink);
   --wlc-title-shadow: transparent;
@@ -172,6 +173,7 @@
 
 :root[data-theme="LIGHT"] {
   /* MacLean Theme (light) */
+  --wlc-drop: color-mix(in srgb, var(--muted) 22%, transparent);
   --paper: #F7F0E9;
   --canvas: #FFFAF4;
   --ink: #241C1B;
@@ -2466,6 +2468,22 @@ body.reader-active .view {
 .wlc-open, .wlc-open body { overflow: hidden; }
 .wlc.is-leaving { animation: wlc-out 0.38s ease forwards; }
 @keyframes wlc-in  { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- flat rain: thin streaks of one weight, two depths, transform-only -- */
+.wlc-rain { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; }
+.wlc-rain-layer { position: absolute; inset: 0; }
+.wlc-drop {
+  position: absolute; top: 0; width: 1px; height: 64px;
+  background: var(--wlc-drop);
+  transform: translate3d(0, -80px, 0);
+  animation: wlc-fall 1.25s linear infinite;
+  will-change: transform;
+}
+.wlc-rain-layer.is-back { opacity: 0.6; }
+.wlc-rain-layer.is-back .wlc-drop { height: 40px; animation-duration: 1.9s; }
+@keyframes wlc-fall { to { transform: translate3d(0, calc(100vh + 80px), 0); } }
+.wlc.is-leaving .wlc-drop { animation-play-state: paused; }
+body.reduce-motion .wlc-rain { display: none; }
 @keyframes wlc-out { to { opacity: 0; transform: scale(1.015); } }
 
 /* ---- split layout ----------------------------------------------------- */
@@ -2771,6 +2789,7 @@ body.reader-active .view {
 
 @media (prefers-reduced-motion: reduce) {
   .wlc, .wlc.is-leaving, .wlc-hero > *, .wlc-auth { animation: none !important; }
+  .wlc-rain { display: none; }
   .wlc-google { transition: none; }
 }
 
