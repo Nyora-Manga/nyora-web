@@ -20,3 +20,11 @@ test('the wordmark has no trailing full stop', async () => {
     assert.doesNotMatch(source, /content:\s*"\."/, file);
   }
 });
+
+test('the mark is outlines, not text that depends on installed fonts', async () => {
+  for (const file of ['web/favicon.svg', 'web/brand/mark.svg', 'web/brand/app-icon.svg', 'web/brand/icon-square.svg', 'web/brand/icon-maskable.svg', 'web/brand/mask-icon.svg']) {
+    const source = await read(file);
+    assert.doesNotMatch(source, /<text\b/, file);
+    assert.match(source, /fill-rule="evenodd"/, `${file} knocks the letters out of the disc`);
+  }
+});

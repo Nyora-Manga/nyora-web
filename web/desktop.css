@@ -266,6 +266,7 @@ html[data-nyora-platform="desktop"] .reader-view.controls-hidden .reader-bar.bot
 html[data-nyora-platform="desktop"] .d2-title { font-family:var(--font-display); }
 html[data-nyora-platform="desktop"] .d2-chapter-scroll { background:var(--bg); }
 html[data-nyora-platform="desktop"] .chapter-row { border-radius:7px; }
+html[data-nyora-platform="desktop"] body:is(.nav-rail,.nav-folded) .brand { padding-inline:0; }
 html[data-nyora-platform="desktop"] body:is(.nav-rail,.nav-folded) .desktop-sidebar-footer { flex-direction:column; gap:6px; }
 html[data-nyora-platform="desktop"] body:is(.nav-rail,.nav-folded) .desktop-sidebar-footer > .nav-item { width:100%; flex:none; }
 html[data-nyora-platform="desktop"] body:is(.nav-rail,.nav-folded) .desktop-command-trigger { justify-content:center; padding:10px 2px; }

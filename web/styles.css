@@ -286,7 +286,7 @@ button { cursor: pointer; }
   overflow-y: auto;
 }
 /* Brand: the mark in the accent, then the serif wordmark in lower case. */
-.brand-mark { display: inline-block; flex: 0 0 auto; width: 0.78em; height: 0.82em; color: var(--accent); }
+.brand-mark { display: inline-block; flex: 0 0 auto; width: 1em; height: 1em; color: var(--accent); }
 .brand-mark svg { display: block; width: 100%; height: 100%; }
 .brand {
   display: flex; align-items: center; gap: 9px;
