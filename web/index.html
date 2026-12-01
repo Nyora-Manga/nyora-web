@@ -30,12 +30,12 @@
 <meta property="og:description" content="Open Nyora in your browser and start reading manga instantly — no install, no sign-up. A free, installable, offline-capable PWA with hundreds of sources, favourites, history & AniList sync." />
 <meta property="og:url" content="https://web.nyora.xyz/" />
 <meta property="og:locale" content="en_US" />
-<meta property="og:image" content="https://web.nyora.xyz/og.png?v=3" />
-<meta property="og:image:secure_url" content="https://web.nyora.xyz/og.png?v=3" />
+<meta property="og:image" content="https://web.nyora.xyz/og.png?v=4" />
+<meta property="og:image:secure_url" content="https://web.nyora.xyz/og.png?v=4" />
 <meta property="og:image:type" content="image/png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="The Nyora web app open in a browser — a manga reader you launch in a tab, no install" />
+<meta property="og:image:alt" content="The Nyora mark beside the line: Read manga in your browser" />
 
 <!-- X (Twitter Card) — same distinct app image + wording -->
 <meta name="twitter:card" content="summary_large_image" />
@@ -43,10 +43,9 @@
 <meta name="twitter:creator" content="@hasanraza___" />
 <meta name="twitter:title" content="Nyora Web App — Read Manga in Your Browser, No Install" />
 <meta name="twitter:description" content="Launch Nyora in your browser and read manga instantly — no install. Installable, offline-capable PWA; also native on Android, iOS, Windows, macOS & Linux." />
-<meta name="twitter:image" content="https://web.nyora.xyz/og.png?v=3" />
-<meta name="twitter:image:alt" content="The Nyora web app open in a browser — a manga reader you launch in a tab, no install" />
+<meta name="twitter:image" content="https://web.nyora.xyz/og.png?v=4" />
+<meta name="twitter:image:alt" content="The Nyora mark beside the line: Read manga in your browser" />
 
-<!-- NOTE: the ?v=3 cache-buster only helps once web/og.png is REPLACED with the new distinct app image. If the file is not yet replaced, keep the old path (no ?v) so you don't advertise a not-yet-changed asset; flip to ?v=3 in the same deploy that ships the new image. -->
 
 <!-- Structured data: cross-linked WebApplication + Organization + Person + WebSite. -->
 <!-- No SearchAction: Nyora's search is client-side hash-based, not a crawlable URL. -->
@@ -65,8 +64,8 @@
       "applicationSubCategory": "BookApplication",
       "operatingSystem": "Web browser (any modern browser); also Android, iOS, Windows, macOS, Linux",
       "browserRequirements": "Requires JavaScript. Requires a modern web browser.",
-      "image": "https://web.nyora.xyz/og.png?v=3",
-      "screenshot": "https://web.nyora.xyz/og.png?v=3",
+      "image": "https://web.nyora.xyz/og.png?v=4",
+      "screenshot": "https://web.nyora.xyz/og.png?v=4",
       "softwareVersion": "2.7.0",
       "inLanguage": "en",
       "isAccessibleForFree": true,
@@ -116,7 +115,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-  <link rel="mask-icon" href="/favicon.svg" color="#0c0c0c" />
+  <link rel="mask-icon" href="/brand/mask-icon.svg" color="#98515E" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -151,18 +150,18 @@
     #splash .splash-note a { color: #F1CCC6; }
     html[data-theme="LIGHT"] #splash .splash-note { color: #74635E; }
     html[data-theme="LIGHT"] #splash .splash-note a { color: #98515E; }
+    #splash .splash-brand { display: flex; align-items: center; gap: 12px; }
     #splash .splash-logo {
-      width: 72px; height: 72px; border-radius: 18px; display: block;
+      width: 28px; height: 29px; display: block; color: #F1CCC6;
       animation: splash-pop .6s cubic-bezier(.2,.8,.2,1) both;
     }
     #splash .splash-word {
       font-family: Charter, "Iowan Old Style", Georgia, "Times New Roman", serif; font-weight: 400;
-      font-size: 34px; letter-spacing: 0; line-height: 1; color: #F5ECE6;
+      font-size: 34px; letter-spacing: 0; line-height: 1; padding-bottom: 3px; color: #F5ECE6;
       animation: splash-fade .7s ease .12s both;
     }
-    #splash .splash-word::after { content: "."; color: #F1CCC6; }
+    html[data-theme="LIGHT"] #splash .splash-logo { color: #98515E; }
     html[data-theme="LIGHT"] #splash .splash-word { color: #241C1B; }
-    html[data-theme="LIGHT"] #splash .splash-word::after { color: #98515E; }
     #splash .splash-bar {
       width: 120px; height: 2px; overflow: hidden; position: relative;
       background: #362B2C;
@@ -185,8 +184,10 @@
   </head>
   <body>
   <div id="splash" role="status" aria-label="Loading Nyora">
-    <img class="splash-logo" src="/icon.png" alt="" width="72" height="72" />
-    <div class="splash-word">nyora</div>
+    <div class="splash-brand">
+      <svg class="splash-logo" viewBox="8 11 44 46" fill="currentColor" aria-hidden="true"><path d="M8 12H23V18C25.8 14 30 11 35.5 11C45.5 11 52 17.5 52 28V57L45.5 48.5L39 57V29.5C39 25 36.8 22.5 32.8 22.5C27.5 22.5 23 26.8 23 33V57H12V18H8Z"/></svg>
+      <div class="splash-word">nyora</div>
+    </div>
     <div class="splash-bar"></div>
   </div>
   <script src="/boot/splash.js"></script>

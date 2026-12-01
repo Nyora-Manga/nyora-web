@@ -285,17 +285,18 @@ button { cursor: pointer; }
   gap: 2px;
   overflow-y: auto;
 }
-/* Wordmark: serif, lower case, with the full stop in the accent. */
+/* Brand: the mark in the accent, then the serif wordmark in lower case. */
+.brand-mark { display: inline-block; flex: 0 0 auto; width: 0.78em; height: 0.82em; color: var(--accent); }
+.brand-mark svg { display: block; width: 100%; height: 100%; }
 .brand {
-  display: flex; align-items: baseline; gap: 1px;
+  display: flex; align-items: center; gap: 9px;
   padding: 0 12px 14px;
   font-family: var(--font-display); font-size: 26px; font-weight: 400; line-height: 1;
   letter-spacing: 0; text-transform: none;
   color: var(--ink); cursor: pointer;
 }
 .brand .logo-img { display: none; }
-.brand-dot { color: var(--accent); }
-.brand-initial { display: none; }
+.brand-text { padding-bottom: 2px; }
 .nav-group { display: flex; flex-direction: column; gap: 2px; }
 .nav-group.bottom { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 /* Group labels are the mono caps label; the first follows the wordmark directly. */
@@ -1727,7 +1728,6 @@ body.reader-active .view {
     transition: opacity 0.16s var(--ease);
   }
   .mobile-brand:active { opacity: 0.6; }
-  .mobile-brand-logo { display: none; }
   .mobile-brand-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* nav toggle + search: minimal ghost icon buttons, hairline, no accent fill */
@@ -2469,10 +2469,8 @@ body.reader-active .view {
 .wlc-hero > :nth-child(5) { animation-delay: 0.39s; }
 @keyframes wlc-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 
-.wlc-brand { display: flex; width: fit-content; align-items: center; gap: 11px; margin-bottom: 18px; }
-.wlc-logo { display: none; }
-.wlc-wordmark { font-family: var(--font-display); font-weight: 400; letter-spacing: 0; font-size: 26px; line-height: 1; color: var(--wlc-wordmark); text-transform: lowercase; }
-.wlc-wordmark::after { content: "."; color: var(--accent); }
+.wlc-brand { display: flex; width: fit-content; align-items: center; gap: 9px; margin-bottom: 18px; font-size: 26px; }
+.wlc-wordmark { font-family: var(--font-display); font-weight: 400; letter-spacing: 0; line-height: 1; padding-bottom: 2px; color: var(--wlc-wordmark); }
 
 .wlc-title {
   font-family: var(--font-display);
@@ -2744,7 +2742,6 @@ body.reader-active .view {
 @media (max-width: 460px) {
   .wlc { padding-inline-start: 15px; padding-inline-end: 15px; }
   .wlc-inner { gap: 18px; }
-  .wlc-wordmark { letter-spacing: 0.22em; text-indent: 0.22em; }
   .wlc-title { font-size: clamp(36px, 11vw, 48px); line-height: 1; }
   .wlc-sub { font-size: 14.5px; }
   .wlc-auth { padding: 18px; }
@@ -3257,9 +3254,8 @@ body.no-blur *, body.no-blur *::before, body.no-blur *::after {
    host's window narrower than 761px (nav-folded). Phones keep the labelled drawer. */
 :where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) { --sidebar-w: 64px; }
 :where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .sidebar { width: 64px; flex-basis: 64px; padding: 36px 8px 16px; align-items: center; }
-:where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .brand { justify-content: center; padding-inline: 0; font-size: 24px; font-weight: 600; }
-:where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .brand :is(.brand-text, .brand-dot) { display: none; }
-:where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .brand .brand-initial { display: inline; }
+:where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .brand { justify-content: center; padding-inline: 0; font-size: 28px; }
+:where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .brand .brand-text { display: none; }
 :where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .nav-label { height: 0; padding: 8px 0 0; margin-top: 8px; overflow: hidden; color: transparent; }
 :where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .nav-item { justify-content: center; width: 40px; height: 34px; min-height: 34px; padding: 0; gap: 0; }
 :where(html[data-nyora-platform="desktop"]) body:is(.nav-rail, .nav-folded) .nav-item span:not(.icon) { display: none; }
@@ -3782,4 +3778,3 @@ body[data-route="suggestions"] .suggest-section .section-header h2 {
 
 /* Wordmarks. */
 .mobile-brand { font-family: var(--font-display); font-size: 22px; font-weight: 400; letter-spacing: 0; text-transform: none; }
-.mobile-brand .brand-dot { color: var(--accent); }

@@ -7,7 +7,7 @@ import { mountSourceStatus } from './desktop/source-status.js';
 // route name to a screen's render() and mounts it into #view.
 
 import { store, router } from './core/store.js';
-import { el, icon, $, toast, btn, errorBox } from './core/ui.js';
+import { el, icon, brandMark, $, toast, btn, errorBox } from './core/ui.js';
 import library from './core/library.js';
 import { revealView } from './core/motion.js';
 import { platform } from './core/platform.js';
@@ -190,10 +190,9 @@ function buildSidebar() {
   const sidebar = $('#sidebar');
   if (!sidebar) return;
 
-  const brand = el('div', { class: 'brand', onClick: () => router.navigate('explore') },
+  const brand = el('div', { class: 'brand', title: 'Nyora', onClick: () => router.navigate('explore') },
+    brandMark(),
     el('span', { class: 'brand-text' }, 'nyora'),
-    el('span', { class: 'brand-initial', 'aria-hidden': 'true' }, 'n'),
-    el('span', { class: 'brand-dot', 'aria-hidden': 'true' }, '.'),
   );
 
   const navItem = (item) => el(
@@ -265,8 +264,8 @@ function buildMobileNav() {
       'aria-label': 'Go to Discover',
       onClick: () => router.navigate('discover'),
     },
+      brandMark(),
       el('span', { class: 'mobile-brand-text' }, 'nyora'),
-      el('span', { class: 'brand-dot', 'aria-hidden': 'true' }, '.'),
     );
     const toggle = $('#navToggle');
     topbar.insertBefore(brand, toggle ? toggle.nextSibling : topbar.firstChild);

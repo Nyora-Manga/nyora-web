@@ -6,7 +6,7 @@
 // an auth card. Desktop-first but responsive. Email/password sign-in
 // against the self-hosted sync server, plus guest and restore actions.
 
-import { el, toast } from '../core/ui.js';
+import { el, brandMark, toast } from '../core/ui.js';
 import { readLocal, writeLocal } from '../core/device-storage.js';
 import sync from '../core/sync.js';
 import api from '../core/api.js';
@@ -143,14 +143,11 @@ export function showWelcome(onDone) {
   guestBtn.addEventListener('click', () => { enterPreferences(); });
   restoreBtn.addEventListener('click', () => { if (!restoreBtn.disabled) fileInput.click(); });
 
-  const logo = el('img', { class: 'wlc-logo', src: '/icon.png', alt: '' });
-  logo.addEventListener('error', () => { logo.style.display = 'none'; });
-
   // ── Left: editorial hero ────────────────────────────────────────────────
   const hero = el('div', { class: 'wlc-hero' },
     el('div', { class: 'wlc-brand' },
-      logo,
-      el('span', { class: 'wlc-wordmark' }, 'NYORA')),
+      brandMark(),
+      el('span', { class: 'wlc-wordmark' }, 'nyora')),
     el('h1', { class: 'wlc-title' }, 'Read like the world can wait.'),
     el('p', { class: 'wlc-sub' },
       'Nyora pulls hundreds of sources into one quiet shelf and remembers exactly where you stopped — on your phone, your tablet, your desk. Sign in to sync and back it up, or just start reading.'),

@@ -2,7 +2,7 @@
 // Downloads, Cloud Sync, Tracking, Backup & Data, Advanced and About. A host's platform hooks pick
 // its parts (platform.backup, platform.runtime, platform.downloadLimits, the browserStorage
 // capability, host wording); settings.js names and orders the sections.
-import { el, toast, btn, confirmDialog, icon, segmented, stepper, m3Switch, modal, spinner } from '../core/ui.js';
+import { el, toast, btn, confirmDialog, icon, brandMark, segmented, stepper, m3Switch, modal, spinner } from '../core/ui.js';
 import library from '../core/library.js';
 import { downloads } from '../core/downloads.js';
 import sync from '../core/sync.js';
@@ -302,7 +302,7 @@ function buildAbout() {
     ['License', 'https://www.apache.org/licenses/LICENSE-2.0', 'book'],
   ]) resources.append(el('a', { href, target: '_blank', rel: 'noopener noreferrer', class: 'btn btn-ghost', title: platform.copy.linkHint ? `${label} — ${platform.copy.linkHint}` : null }, icon(glyph), el('span', null, label)));
   return el('section', { class: 'settings-section about-section desktop-about' },
-    el('h2', null, 'Nyora'), el('p', { class: 'hint' }, platform.copy.aboutEdition || 'Web edition'),
+    el('h2', { class: 'about-title', 'aria-label': 'Nyora' }, brandMark(), el('span', { 'aria-hidden': 'true' }, 'nyora')), el('p', { class: 'hint' }, platform.copy.aboutEdition || 'Web edition'),
     el('p', null, platform.copy.aboutSummary || 'A manga reader with a personal library and offline reading.'), resources);
 }
 

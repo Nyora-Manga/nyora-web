@@ -42,6 +42,8 @@
 }
 .desktop-about { max-width: 640px; padding-block: 8px; }
 .desktop-about > p { margin: 8px 0 16px; }
+/* About opens with the brand as the sidebar shows it: the mark, then the serif wordmark. */
+.settings-section h2.about-title { display: flex; align-items: center; gap: 9px; margin: 0 0 14px; font-family: var(--font-display); font-size: 26px; font-weight: 400; line-height: 1; letter-spacing: 0; text-transform: none; color: var(--ink); }
 .desktop-about-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .desktop-about-links a { text-decoration: none; }
 
@@ -701,8 +703,7 @@ html[data-nyora-platform] .desktop-sync-form .input:focus { border-color:var(--h
   html[data-nyora-platform="mobile"] {
     .main { height:100dvh; min-height:0; }
     .topbar { flex-shrink:0; height:var(--topbar-h); padding:env(safe-area-inset-top) 16px 0; background:var(--bg); gap:8px; }
-    .mobile-brand { font-size:22px; letter-spacing:0; gap:1px; }
-    .mobile-brand-logo { display:none; }
+    .mobile-brand { font-size:22px; letter-spacing:0; gap:8px; }
     .nav-toggle, .mobile-search-action { width:var(--tap); height:var(--tap); flex-basis:var(--tap); border-radius:var(--radius-sm); background:transparent; border:1px solid var(--line); }
     .mobile-search-action .icon, .nav-toggle .icon { width:21px; height:21px; }
     body:not(.reader-active):not([data-route="details"]) .view { padding:20px 16px calc(var(--mobile-tabbar-h) + 24px + env(safe-area-inset-bottom)); }

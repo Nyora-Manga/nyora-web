@@ -542,6 +542,16 @@ export function icon(name) {
   return span;
 }
 
+// The Nyora mark: a lowercase n whose right leg ends as a bookmark ribbon. One colour,
+// currentColor, so it follows the theme. Same path as web/brand/mark.svg, which the icons
+// are rendered from (scripts/generate-icons.mjs).
+export const BRAND_MARK_PATH = 'M8 12H23V18C25.8 14 30 11 35.5 11C45.5 11 52 17.5 52 28V57L45.5 48.5L39 57V29.5C39 25 36.8 22.5 32.8 22.5C27.5 22.5 23 26.8 23 33V57H12V18H8Z';
+export function brandMark(className = 'brand-mark') {
+  const span = el('span', { class: className, 'aria-hidden': 'true' });
+  span.innerHTML = `<svg viewBox="8 11 44 46" fill="currentColor" focusable="false"><path d="${BRAND_MARK_PATH}"/></svg>`;
+  return span;
+}
+
 // The real multicolour Google "G" — NOT a monochrome stroke icon, so it can't
 // go through icon(); use this anywhere a "Sign in with Google" button needs the
 // official mark.
