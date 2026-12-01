@@ -25,7 +25,8 @@
     "test:translation": "node tests/translation-progress.browser.mjs",
     "test:lettering": "node tests/translation-lettering.browser.mjs",
     "test:translation-live": "node tests/translation-live.browser.mjs",
-    "test:speech": "node tests/reader-speech.browser.mjs"
+    "test:speech": "node tests/reader-speech.browser.mjs",
+    "test:reading-cache": "node tests/reading-cache.browser.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.0",
