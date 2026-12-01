@@ -2295,6 +2295,26 @@ body.reader-active .view {
 }
 .reader.webtoon .reader-page.loaded { background: none; }
 
+/* ---- page states while the reading pipeline fetches -------------------
+   A page waiting on the network keeps its reserved slot and says what it is
+   doing, quietly, instead of collapsing or showing a broken image. */
+.reader-page.page-pending,
+.reader-page.page-retrying,
+.reader-page.page-offline {
+  background-color: var(--surface1);
+  background-repeat: no-repeat;
+  background-position: center;
+  min-height: 40vh;
+}
+.reader-page.page-pending { animation: reader-page-wait 1.6s ease-in-out infinite; }
+.reader-page.page-retrying { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='24'%3E%3Ctext x='110' y='16' text-anchor='middle' font-family='system-ui,sans-serif' font-size='13' fill='%23888'%3ERetrying page%E2%80%A6%3C/text%3E%3C/svg%3E"); }
+.reader-page.page-offline { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='24'%3E%3Ctext x='110' y='16' text-anchor='middle' font-family='system-ui,sans-serif' font-size='13' fill='%23888'%3EWaiting for a connection%E2%80%A6%3C/text%3E%3C/svg%3E"); }
+.reader-slide .reader-page.page-pending,
+.reader-slide .reader-page.page-retrying,
+.reader-slide .reader-page.page-offline { width: min(100%, 70vh); aspect-ratio: 70 / 100; min-height: 0; }
+@keyframes reader-page-wait { 50% { opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { .reader-page.page-pending { animation: none; } }
+
 /* ---- cover download overlay ----------------------------------------- */
 .details-summary .cover {
   position: relative;

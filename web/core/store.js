@@ -40,7 +40,8 @@ const DEFAULT_PREFS = {
   reader: {
     mode: 'WEBTOON', // 'WEBTOON' | 'PAGED' | 'PAGED_RTL'
     fit: 'WIDTH', // 'WIDTH' | 'HEIGHT'
-    prefetch: true,
+    prefetch: true,      // legacy switch; preloadChapters supersedes it
+    preloadChapters: 1,  // next chapters fetched in the background: 0 | 1 | 3 | 5 | 10
     webtoonWidth: 70,
     colorize: false,    // AI manga colorization (client-side model)
     translate: false,   // in-image AI translation (client-side models)

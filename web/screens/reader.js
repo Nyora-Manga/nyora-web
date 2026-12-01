@@ -58,6 +58,9 @@ import { createReadAloud } from './reader/read-aloud.js';
 import { createAutoScroll } from './reader/auto-scroll.js';
 import { createPresentation, keepScreenAwake } from './reader/presentation.js';
 import { getLocalReader, restoreLocalReader } from '../core/local-reader.js';
+import { readingPipeline } from '../core/reading.js';
+import { preloadCount, PRELOAD_CHOICES, PRIORITY } from '../core/reading-pipeline.js';
+import { isAbort } from '../core/reading-scheduler.js';
 
 export const meta = { title: 'Reader', nav: false, icon: 'library', order: 99 };
 
@@ -152,7 +155,19 @@ export function render(view, params) {
   const startChapterUrl = local ? local.details.chapters[0].url : params && params.chapterUrl;
   // Resume from this tab's local-book state or History / Bookmarks.
   const startPage = Math.max(0, parseInt(local ? local.state.page : params && params.page, 10) || 0);
-  const readPages = (url) => local ? Promise.resolve({ pages: local.pages }) : api.pages(sid, url);
+  // Source pages go through the reading pipeline (core/reading-pipeline.js): a chapter read
+  // before reopens from the reading cache, at once and offline, and every page image is cached
+  // under source + manga + chapter + page index. Local books are already on this device.
+  const pipeline = local ? null : readingPipeline();
+  const session = new AbortController();      // everything this reader asked for
+  let preloadControl = null;                  // the current "next chapters" preload
+  const chapterCtx = new Map();               // chapterUrl -> pipeline chapter
+  const refFor = (chapterUrl) => ({ sourceId: sid, mangaId: mangaUrl, chapterId: chapterUrl });
+  const readPages = (url) => local ? Promise.resolve({ pages: local.pages })
+    : pipeline.chapterPages(refFor(url), { signal: session.signal }).then((ctx) => {
+      chapterCtx.set(url, ctx);
+      return { pages: ctx.pages };
+    });
   const readDetails = () => local ? Promise.resolve(local.details) : api.details(sid, mangaUrl);
 
   // Hide app-level UI
@@ -187,7 +202,9 @@ export function render(view, params) {
   const gp = store.get().reader || {};
   let mode = gp.mode || 'WEBTOON';
   let fit = gp.fit || 'WIDTH';
-  let prefetch = gp.prefetch !== false;
+  // How many chapters ahead to preload (Settings → Reader → Preload next chapters). A title
+  // whose own prefs turned prefetch off preloads none.
+  let preloadChapters = preloadCount(gp);
   // Webtoon column width as a PERCENTAGE of the reader area (30–100). Values
   // > 100 are legacy pixel widths (e.g. 880/1200) — migrate them to the default.
   const clampWidth = (v) => { v = Number(v); return (!v || v > 100) ? 70 : Math.max(30, Math.min(100, Math.round(v))); };
@@ -350,6 +367,9 @@ export function render(view, params) {
 
   function teardown() {
     st.destroyed = true;
+    session.abort();
+    preloadControl?.abort();
+    window.removeEventListener('online', reloadBrokenPages);
     readAloud.dispose();
     speechCache.clear();
     pageWindow?.clear();
@@ -588,7 +608,7 @@ export function render(view, params) {
         };
         if (p.readerMode && ['WEBTOON', 'PAGED', 'PAGED_RTL', 'VERTICAL'].includes(p.readerMode)) mode = p.readerMode;
         if (p.readerFit && ['WIDTH', 'HEIGHT'].includes(p.readerFit)) fit = p.readerFit;
-        if (typeof p.prefetch === 'boolean') prefetch = p.prefetch;
+        if (p.prefetch === false) preloadChapters = 0;
         if (p.webtoonWidth) webtoonWidth = clampWidth(p.webtoonWidth);
         if (p.autoScrollLevel != null) autoLevel = clampLevel(p.autoScrollLevel);
         // Translate & colorize are GLOBAL toggles (Settings → Experimental), not
@@ -707,7 +727,7 @@ export function render(view, params) {
       mangaId: st.manga.id,
       readerMode: mode,
       readerFit: fit,
-      prefetch,
+      prefetch: preloadChapters > 0,
       webtoonWidth,
       autoScrollLevel: autoLevel,
       translateTo,
@@ -725,24 +745,47 @@ export function render(view, params) {
     } else await platform.mutate(() => library.saveMangaPrefs(prefs));
   }
 
-  // Chapter pages cache — prefetched chapters swap in instantly.
+  // Page lists this visit already holds — a preloaded chapter swaps in without a wait.
   const pagesCache = new Map(); // chapterUrl → pages[]
 
   function cachePages(url, pages) {
     pagesCache.delete(url);
     pagesCache.set(url, pages);
-    while (pagesCache.size > 3) pagesCache.delete(pagesCache.keys().next().value);
+    while (pagesCache.size > 12) {
+      const oldest = pagesCache.keys().next().value;
+      pagesCache.delete(oldest);
+      if (oldest !== st.chapterUrl) chapterCtx.delete(oldest);
+    }
   }
 
+  // Warm the rest of this chapter ahead of the reader, then preload the next N chapters in the
+  // background lane. Runs again on every chapter change; the previous preload is cancelled, and
+  // what it already fetched stays cached.
   function maybePrefetch() {
-    if (!prefetch) return;
-    const next = st.index + nextDelta();
-    if (next < 0 || next >= st.chapters.length) return;
-    const url = st.chapters[next].url;
-    if (pagesCache.has(url)) return;
-    readPages(url).then((d) => {
-      if (st.destroyed) return;
-      cachePages(url, d.pages || []);
+    if (!pipeline || st.destroyed) return;
+    const ctx = chapterCtx.get(st.chapterUrl);
+    if (ctx) {
+      const ahead = [];
+      for (let i = st.currentPage + 2; i < ctx.pages.length; i++) ahead.push(i);
+      for (let i = Math.max(0, st.currentPage - 2); i >= 0; i--) ahead.push(i);
+      pipeline.warm(ctx, ahead, { priority: PRIORITY.ahead, signal: session.signal }).catch(() => {});
+    }
+    preloadControl?.abort();
+    preloadControl = new AbortController();
+    const refs = [];
+    for (let k = 1; k <= preloadChapters; k++) {
+      const at = st.index + k * nextDelta();
+      if (st.index < 0 || at < 0 || at >= st.chapters.length) break;
+      refs.push(refFor(st.chapters[at].url));
+    }
+    if (!refs.length) return;
+    pipeline.preload(refs, {
+      signal: preloadControl.signal,
+      onChapter: (next) => {
+        if (st.destroyed) return;
+        chapterCtx.set(next.ref.chapterId, next);
+        cachePages(next.ref.chapterId, next.pages);
+      },
     }).catch(() => {});
   }
 
@@ -1146,11 +1189,11 @@ export function render(view, params) {
     renderReader();
   }
 
-  async function setPrefetch(on) {
-    prefetch = !!on;
-    await platform.mutate(() => store.set({ reader: { prefetch } }));
+  async function setPreloadChapters(count) {
+    preloadChapters = PRELOAD_CHOICES.includes(count) ? count : 0;
+    await platform.mutate(() => store.set({ reader: { preloadChapters, prefetch: preloadChapters > 0 } }));
     await savePrefs();
-    if (prefetch) maybePrefetch();
+    maybePrefetch();
   }
 
   async function setWebtoonWidth(w) {
@@ -1170,6 +1213,7 @@ export function render(view, params) {
   const pageWindow = createPageWindow({
     createImage: (p, i) => loadedPageImg(p, i),
     onRelease(img) {
+      img.__releaseCache?.();
       img.__aiController?.abort();
       tlObserver?.unobserve(img);
       colorizeNearObserver?.unobserve(img);
@@ -1205,7 +1249,13 @@ export function render(view, params) {
         img.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
       }
     }, { once: true });
-    applyImage(img, p.url, headers, () => { if (img.isConnected) img.replaceWith(brokenPage(p, i)); });
+    const fail = () => { if (img.isConnected) img.replaceWith(brokenPage(p, i)); };
+    const ctx = pipeline && chapterCtx.get(st.chapterUrl);
+    if (ctx && ctx.pages.length === st.pages.length && p.url && !/^(data|blob):/i.test(p.url)) {
+      loadThroughCache(img, ctx, i, () => applyImage(img, p.url, headers, fail));
+    } else {
+      applyImage(img, p.url, headers, fail);
+    }
     img.__tlPage = { url: p.url, headers };
     observeTranslate(img);
     observeColorize(img);
@@ -1213,6 +1263,47 @@ export function render(view, params) {
     if (f) img.style.filter = f;
     return img;
   }
+
+  // A page from the reading cache, or fetched into it with automatic retries. While it waits
+  // the slot shows its state (loading, retrying, waiting for a connection) instead of a blank;
+  // if every retry fails the browser's own loader gets one more go (direct, then the proxy)
+  // before the page is marked failed.
+  const PAGE_STATES = ['page-pending', 'page-retrying', 'page-offline'];
+  function pageState(img, state) {
+    img.classList.remove(...PAGE_STATES);
+    if (state) img.classList.add('page-' + state);
+  }
+  function loadThroughCache(img, ctx, i, fallback) {
+    const key = ctx.key(i);
+    let released = false, opened = false;
+    img.__releaseCache = () => {
+      if (released) return;
+      released = true;
+      if (opened) pipeline.release(key);
+    };
+    pageState(img, 'pending');
+    pipeline.page(ctx, i, {
+      priority: PRIORITY.visible + Math.abs(i - st.currentPage),
+      signal: session.signal,
+      onStatus: (state) => { if (!released) pageState(img, state === 'offline' ? 'offline' : 'retrying'); },
+    }).then((url) => {
+      opened = true;
+      if (released || st.destroyed) { pipeline.release(key); return; }
+      img.addEventListener('load', () => pageState(img, null), { once: true });
+      img.src = url;
+    }).catch((error) => {
+      if (released || st.destroyed || isAbort(error)) return;
+      pageState(img, null);
+      fallback();
+    });
+  }
+
+  // A failed page reloads itself when the connection comes back, and once more after a pause;
+  // the Reload button stays for an impatient reader.
+  function reloadBrokenPages() {
+    $$('.reader-page-broken', view).forEach((node) => node.__reload?.());
+  }
+  window.addEventListener('online', reloadBrokenPages);
 
   // Append a cache-buster so a retry actually re-fetches instead of serving the
   // browser's cached failure.
@@ -1238,9 +1329,16 @@ export function render(view, params) {
         icon('close'), `Page ${i + 1} failed to load`),
       btn('Reload', {
         variant: 'ghost', class: 'btn-sm', icon: 'refresh',
-        onClick: () => { node.replaceWith(pageImg(bustPage(p), i)); pageWindow?.update(view, st.currentPage); },
+        onClick: () => node.__reload(),
       }),
     );
+    node.__reload = () => {
+      clearTimeout(node.__autoReload);
+      if (!node.isConnected || st.destroyed) return;
+      node.replaceWith(pageImg(bustPage(p), i));
+      pageWindow?.update(view, st.currentPage);
+    };
+    node.__autoReload = setTimeout(() => node.__reload(), 30000);
     return node;
   }
 
@@ -1534,7 +1632,6 @@ export function render(view, params) {
           recordHistory(best);
           checkBookmark();
           eagerWebtoon(best);
-          if (best >= st.pages.length - 2) maybePrefetch();
         }
       });
     };
@@ -1667,7 +1764,6 @@ export function render(view, params) {
       recordHistory(best);
       checkBookmark();
       preloadAround(best);
-      if (best >= st.pages.length - 2) maybePrefetch();
     }
   }
 
@@ -1854,10 +1950,8 @@ export function render(view, params) {
     });
     m3Range(widthSlider);
 
-    const prefetchInput = el('input', { type: 'checkbox' });
-    prefetchInput.checked = prefetch;
-    prefetchInput.addEventListener('change', () => setPrefetch(prefetchInput.checked));
-    const prefetchSwitch = el('label', { class: 'switch' }, prefetchInput, el('span', { class: 'slider' }));
+    const preloadSeg = segmented(PRELOAD_CHOICES.map((n) => ({ label: n ? String(n) : 'Off', value: String(n) })),
+      String(preloadChapters), (v) => setPreloadChapters(Number(v)));
 
     const speedVal = el('span', { class: 'counter' }, `${autoLevel}/10`);
     const speedSlider = el('input', {
@@ -1878,7 +1972,7 @@ export function render(view, params) {
       inlineRow('Fit', fitSeg),
       mode === 'WEBTOON' ? el('div', { class: 'field' }, el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('label', null, 'Webtoon width'), widthVal), widthSlider) : null,
       el('div', { class: 'field' }, el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('label', null, 'Auto-scroll speed'), speedVal), speedSlider),
-      inlineRow('Prefetch next chapter', prefetchSwitch)
+      inlineRow('Preload next chapters', preloadSeg)
     );
 
     const tlInput = el('input', { type: 'checkbox', 'data-ai-toggle': 'translate' });

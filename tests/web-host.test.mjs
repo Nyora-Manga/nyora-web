@@ -97,8 +97,8 @@ test('a reader retry replaces its _r parameter instead of stacking another', asy
 
 test('reader preferences report a failed save; durable offline books save their own', async () => {
   const reader = await read('screens/reader.js');
-  const savePrefs = slice(reader, '  async function savePrefs() {', '  // Chapter pages cache');
-  const run = (local, library) => Function('st', 'local', 'library', 'platform', `const mode='PAGED',fit='WIDTH',prefetch=true,webtoonWidth=70,autoLevel=2,translateTo='en',translateFrom='ja';${savePrefs}\nreturn savePrefs();`)(
+  const savePrefs = slice(reader, '  async function savePrefs() {', '  // Page lists this visit');
+  const run = (local, library) => Function('st', 'local', 'library', 'platform', `const mode='PAGED',fit='WIDTH',preloadChapters=1,webtoonWidth=70,autoLevel=2,translateTo='en',translateFrom='ja';${savePrefs}\nreturn savePrefs();`)(
     { manga: { id: 'm' }, grade: { brightness: 0, contrast: 1, saturation: 1, invert: 0, palette: '' } }, local, library, { mutate: (op) => op() });
   await assert.rejects(run(null, { saveMangaPrefs() { throw new Error('quota'); } }), /quota/);
   const session = { state: {} };
