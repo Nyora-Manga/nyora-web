@@ -1525,7 +1525,9 @@ body.reader-active .view {
   .setting-row .row-actions:has(> input),
   .setting-row .row-actions:has(> textarea) { flex: 1 1 100%; width: 100%; }
   .setting-row .row-actions .seg { display: flex; width: 100%; }
-  .setting-row .row-actions .seg button { flex: 1 1 0; padding: 8px 6px; text-align: center; }
+  /* Equal shares, but never narrower than the longest word: a label wraps between words and
+     never spills out of its segment. */
+  .setting-row .row-actions .seg button { flex: 1 1 0; min-width: min-content; padding: 8px 6px; text-align: center; }
 }
 
 /* ---- progress bar ---------------------------------------------------- */

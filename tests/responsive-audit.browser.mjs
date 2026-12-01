@@ -324,6 +324,18 @@ function inspect({ touch, desktop, reader }) {
     if (w > 2 && h > 2) add('text-overlap', a.el, `with ${label(b.el)} (${Math.round(w)}x${Math.round(h)})`);
   }
 
+  // A control's label stays inside the control (a label that spills out of its button reads as
+  // overlapping the next control, and one that is clipped reads as truncated).
+  for (const c of controls.filter(el => el.matches('button,a,[role=button],[role=tab],summary'))) {
+    const cr = c.getBoundingClientRect();
+    for (const t of texts.filter(t => c.contains(t.el))) {
+      const s = style(t.el);
+      if (s.textOverflow === 'ellipsis' || (s.webkitLineClamp && s.webkitLineClamp !== 'none')) continue;
+      const out = Math.max(cr.left - t.box.left, t.box.right - cr.right);
+      if (out > 2) { add('label-overflow', c, `label ${Math.round(out)}px outside`); break; }
+    }
+  }
+
   // 4c. Nothing in the page starts under the sticky topbar or the tab bar (the view is at its top).
   // Content below the fold may pass under a bottom bar while it scrolls, so the tab bar is checked
   // with the view scrolled to its end, and the topbar with the view at its start.
