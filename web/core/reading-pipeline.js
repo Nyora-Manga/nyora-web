@@ -52,6 +52,15 @@ function storablePages(pages) {
 
 // Page priorities: lower runs first. Visible pages, then pages ahead in this chapter by
 // distance, then each preloaded chapter in reading order.
+// How many pages past the one on screen are kept warm. A rolling window, not the whole chapter:
+// a long chapter opened on a phone must not become a burst of every page at once.
+export const AHEAD_PAGES = Object.freeze({ wide: 10, narrow: 5 });
+export function aheadWindow(current, total, size) {
+  const out = [];
+  for (let i = current + 1; i <= current + size && i < total; i++) out.push(i);
+  return out;
+}
+
 export const PRIORITY = Object.freeze({ visible: 0, ahead: 10, cover: 5, chapter: 10000 });
 
 export function createReadingPipeline({

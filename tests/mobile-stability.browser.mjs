@@ -57,7 +57,9 @@ try {
   await page.goto(base+route);
   await page.waitForFunction(()=>document.querySelector('img.reader-page')?.naturalHeight===1200);
   assert.equal(await page.locator('.reader.webtoon .reader-page').count(),100);
-  assert(new Set(imageRequests).size<=3,'Opening a chapter does not fetch all its pages');
+  // Opening a chapter fetches the visible pages plus a short rolling window ahead, never the chapter.
+  await page.waitForTimeout(1500);
+  assert(new Set(imageRequests).size<=3+5,`Opening a chapter fetches only a short window ahead (${new Set(imageRequests).size} pages)`);
   await page.locator('.tl-block').filter({hasText:'Book'}).first().waitFor();
   await page.locator('.reader-bar.top').getByRole('button',{name:'Settings',exact:true}).click();
   await page.getByText('AI colorize (beta)',{exact:true}).locator('..').locator('.switch').click();

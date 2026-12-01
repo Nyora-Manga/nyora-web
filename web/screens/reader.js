@@ -59,7 +59,7 @@ import { createAutoScroll } from './reader/auto-scroll.js';
 import { createPresentation, keepScreenAwake } from './reader/presentation.js';
 import { getLocalReader, restoreLocalReader } from '../core/local-reader.js';
 import { readingPipeline } from '../core/reading.js';
-import { preloadCount, PRELOAD_CHOICES, PRIORITY } from '../core/reading-pipeline.js';
+import { preloadCount, PRELOAD_CHOICES, PRIORITY, AHEAD_PAGES, aheadWindow } from '../core/reading-pipeline.js';
 import { isAbort } from '../core/reading-scheduler.js';
 
 export const meta = { title: 'Reader', nav: false, icon: 'library', order: 99 };
@@ -761,15 +761,25 @@ export function render(view, params) {
   // Warm the rest of this chapter ahead of the reader, then preload the next N chapters in the
   // background lane. Runs again on every chapter change; the previous preload is cancelled, and
   // what it already fetched stays cached.
-  function maybePrefetch() {
+  // Keep a few pages past the current one warm, refreshed as the reader moves. It waits for the
+  // page on screen to arrive, so opening a chapter fetches what is visible first.
+  function warmAhead() {
     if (!pipeline || st.destroyed) return;
     const ctx = chapterCtx.get(st.chapterUrl);
-    if (ctx) {
-      const ahead = [];
-      for (let i = st.currentPage + 2; i < ctx.pages.length; i++) ahead.push(i);
-      for (let i = Math.max(0, st.currentPage - 2); i >= 0; i--) ahead.push(i);
-      pipeline.warm(ctx, ahead, { priority: PRIORITY.ahead, signal: session.signal }).catch(() => {});
-    }
+    if (!ctx) return;
+    const narrow = typeof matchMedia === 'function' && matchMedia('(max-width: 760px), (pointer: coarse)').matches;
+    const indices = aheadWindow(st.currentPage, ctx.pages.length, narrow ? AHEAD_PAGES.narrow : AHEAD_PAGES.wide);
+    const chapter = st.chapterUrl;
+    const current = pipeline.warm(ctx, [st.currentPage], { priority: PRIORITY.visible, signal: session.signal });
+    Promise.resolve(current).catch(() => {}).then(() => {
+      if (st.destroyed || st.chapterUrl !== chapter) return;
+      pipeline.warm(ctx, indices, { priority: PRIORITY.ahead, signal: session.signal }).catch(() => {});
+    });
+  }
+
+  function maybePrefetch() {
+    if (!pipeline || st.destroyed) return;
+    warmAhead();
     preloadControl?.abort();
     preloadControl = new AbortController();
     const refs = [];
@@ -1632,6 +1642,7 @@ export function render(view, params) {
           recordHistory(best);
           checkBookmark();
           eagerWebtoon(best);
+          warmAhead();
         }
       });
     };
@@ -1764,6 +1775,7 @@ export function render(view, params) {
       recordHistory(best);
       checkBookmark();
       preloadAround(best);
+      warmAhead();
     }
   }
 

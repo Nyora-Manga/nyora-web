@@ -247,3 +247,11 @@ test('covers are cached under the manga, not their URL', async () => {
   assert.match(again.url, /^blob:/);
   assert.equal(h.fetched.length, 1);
 });
+
+test('the reader keeps a short rolling window warm ahead of the current page, never the whole chapter', async () => {
+  const { aheadWindow, AHEAD_PAGES } = await import('../web/core/reading-pipeline.js');
+  assert.deepEqual(aheadWindow(0, 100, AHEAD_PAGES.narrow), [1, 2, 3, 4, 5]);
+  assert.deepEqual(aheadWindow(97, 100, AHEAD_PAGES.wide), [98, 99]);
+  assert.deepEqual(aheadWindow(99, 100, AHEAD_PAGES.wide), []);
+  assert.ok(AHEAD_PAGES.narrow < AHEAD_PAGES.wide && AHEAD_PAGES.wide < 100);
+});
