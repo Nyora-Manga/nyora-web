@@ -515,6 +515,24 @@ export const library = {
     return true;
   },
 
+  // Replace a history entry's cover with one that works (core/covers.js found the stored one
+  // missing or broken). Like patchHistoryManga it leaves updatedAt, the page and the order
+  // alone; unlike it, it may overwrite a cover URL, because the old one is known to fail.
+  patchHistoryCover(manga, sourceId, fields) {
+    if (!manga || !fields || !(fields.coverUrl || fields.largeCoverUrl)) return false;
+    const id = keyOf(manga, sourceId);
+    const entry = _data.history[id]
+      || Object.values(_data.history).find((e) => e && e.manga && manga.url && e.manga.url === manga.url);
+    if (!entry) return false;
+    const next = entry.manga ? clone(entry.manga) : {};
+    if (next.coverUrl === (fields.coverUrl || next.coverUrl) && next.largeCoverUrl === (fields.largeCoverUrl || next.largeCoverUrl)) return false;
+    if (fields.coverUrl) next.coverUrl = fields.coverUrl;
+    if (fields.largeCoverUrl) next.largeCoverUrl = fields.largeCoverUrl;
+    entry.manga = next;
+    save();
+    return true;
+  },
+
   // History entries whose display metadata is incomplete (see migrations.js).
   brokenHistoryEntries() {
     return Object.entries(_data.history)

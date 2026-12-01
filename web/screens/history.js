@@ -24,6 +24,9 @@ import {
 import { store, router } from '../core/store.js';
 import library from '../core/library.js';
 import { platform } from '../core/platform.js';
+import { loadCover } from '../core/covers.js';
+import { scheduleReadingCleanup } from '../core/reading.js';
+import { sourceId } from '../core/source-identity.js';
 
 export const meta = {
   title: 'History',
@@ -198,17 +201,16 @@ function rowItem(row, body, clearBtn, search) {
     }
   }
 
-  // Cover thumbnail (direct-first; proxy fallback). Missing/broken covers show
-  // a monogram tile instead of collapsing — rows stay aligned.
+  // Cover thumbnail: from the reading cache, else fetched with the source's Referer, else looked
+  // up again (core/covers.js). Until then, and if nothing works, a monogram tile keeps the rows
+  // aligned.
   const fallbackThumb = () => el('div', { class: 'thumb thumb-fallback', 'aria-hidden': 'true' }, (title[0] || '?').toUpperCase());
-  const cover = manga.coverUrl || manga.largeCoverUrl || '';
-  if (cover) {
-    const img = el('img', { class: 'thumb', loading: 'lazy', decoding: 'async', alt: manga.title || '' });
-    applyImage(img, cover, undefined, () => { img.replaceWith(fallbackThumb()); });
-    item.appendChild(img);
-  } else {
-    item.appendChild(fallbackThumb());
-  }
+  const img = el('img', { class: 'thumb', loading: 'lazy', decoding: 'async', alt: manga.title || '' });
+  item.appendChild(img);
+  loadCover(img, manga, {
+    sourceId: row.sourceId || sourceId(manga.source),
+    onFail: (node) => { if (node.isConnected) node.replaceWith(fallbackThumb()); },
+  });
   const chapter = (row.chapterTitle && row.chapterTitle.trim()) || 'Chapter';
   const pct = Math.round(clampPercent(row.percent) * 100);
 
@@ -300,6 +302,7 @@ async function removeRow(row, body, clearBtn, search) {
   }
   try {
     await platform.mutate(() => library.removeHistory({ mangaId }));
+    scheduleReadingCleanup(); // its cached pages go once it is no longer in history
     toast('Removed from history');
     paint(body, clearBtn, search);
   } catch (err) {
@@ -312,6 +315,7 @@ async function clearAll(body, clearBtn, search) {
   if (!ok) return;
   try {
     await platform.mutate(() => library.clearHistory());
+    scheduleReadingCleanup();
     toast('History cleared');
     // paint() detects the now-empty store and shows the empty state, hiding the
     // header action and search box.

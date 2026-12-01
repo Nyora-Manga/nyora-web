@@ -19,8 +19,14 @@ export function libraryResumeModel(services) {
   } catch { /* A stale image must not prevent opening a saved chapter. */ }
   const page = Number.isInteger(row.page) && row.page >= 0 ? row.page + 1 : null;
   const total = Number.isInteger(row.total) && row.total >= page && row.total > 0 ? row.total : null;
+  // What the row knows of the manga, for the cover loader: its URLs, page and source.
+  const sourceId = row.sourceId || manga?.source?.name || manga?.source?.id || '';
+  const coverManga = { ...(manga || {}), ...(row.manga || {}),
+    url: row.mangaUrl || row.manga?.url || manga?.url || '',
+    coverUrl: row.mangaCoverUrl || row.manga?.coverUrl || manga?.coverUrl || '',
+    largeCoverUrl: row.manga?.largeCoverUrl || manga?.largeCoverUrl || '' };
   return {
-    target, cover, title: row.mangaTitle || manga?.title || 'Recently read title',
+    target, cover, coverManga, sourceId, title: row.mangaTitle || manga?.title || 'Recently read title',
     chapter: row.chapterTitle || 'Saved chapter',
     position: page === null ? '' : total ? `Page ${page} of ${total}` : `Page ${page}`,
   };
@@ -30,10 +36,16 @@ export function createLibraryResume({ services, el, btn, icon, router }) {
   const model = libraryResumeModel(services);
   if (!model) return null;
   const artwork = el('div', { class: 'library-resume-art', 'aria-hidden': 'true' }, icon('book'));
-  if (model.cover) artwork.appendChild(el('img', {
-    src: model.cover, alt: '', loading: 'eager', referrerpolicy: 'no-referrer',
-    onError: event => { event.target.hidden = true; },
-  }));
+  // The cover the same way History loads it (core/covers.js): cached, with the source's
+  // Referer, or looked up again. The book icon stays underneath until it paints.
+  if (model.cover || model.coverManga.url) {
+    const img = el('img', { alt: '', loading: 'eager' });
+    artwork.appendChild(img);
+    // Loaded on demand: the cover loader brings the UI kit, which this module's tests run without.
+    import('../core/covers.js')
+      .then(({ loadCover }) => loadCover(img, model.coverManga, { sourceId: model.sourceId, onFail: node => { node.hidden = true; } }))
+      .catch(() => { img.hidden = true; });
+  }
   return el('section', { class: 'library-resume', 'aria-label': 'Continue reading' },
     artwork,
     el('div', { class: 'library-resume-copy' },
