@@ -135,9 +135,16 @@ function receive(event) {
   try {
     if (typeof event.data !== "string" || event.data.length > 36 * 1024 * 1024)
       return;
-    input = validateMobileAIMessage(JSON.parse(event.data));
+    input = JSON.parse(event.data);
+    input = validateMobileAIMessage(input);
   } catch (error) {
-    send("error", { message: error.message }, input?.id);
+    send(
+      "error",
+      { message: error.message },
+      typeof input?.id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(input.id)
+        ? input.id
+        : undefined,
+    );
     return;
   }
   if (input.type === "cancel") {
