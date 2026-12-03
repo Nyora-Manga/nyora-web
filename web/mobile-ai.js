@@ -17,13 +17,17 @@ onTranslatorStatus(status); onColorizeStatus(status);
 async function process(input) {
   cancel(); const job = { ...input, controller: new AbortController() }; current = job;
   try {
-    await load(job.image, job); const { options } = job;
+    const { options } = job;
+    page.classList.toggle('plain-lettering', !options.lettering);
+    image.style.filter = `contrast(${options.contrast}) saturate(${options.saturation}) hue-rotate(${options.hue}deg)`;
+    await load(job.image, job);
+    if(options.contrast!==1||options.saturation!==1||options.hue!==0) send('display');
     if (options.colorize) { status('Preparing colorizer model…'); const colored = await colorizePage(job.image, {}, { signal: job.controller.signal, priority: 100 }); await load(colored, job); send('display'); }
     if (options.translate || options.ocr) {
       overlay = attachOverlay(image);
-      const result = await translatePage({ url: job.image, headers: {}, source: options.source, target: options.target, title: job.title, ocrOnly: !options.translate, signal: job.controller.signal, shouldProcess: () => active(job), onUpdate: update => { if (!active(job)) return; if (options.translate && options.lettering) overlay.setBlocks(update.blocks, update.texts, update.progress); if (update.progress) status(update.progress); } });
+      const result = await translatePage({ url: job.image, headers: {}, source: options.source, target: options.target, title: job.title, ocrOnly: !options.translate, signal: job.controller.signal, shouldProcess: () => active(job), onUpdate: update => { if (!active(job)) return; if (options.translate) overlay.setBlocks(update.blocks, update.texts, update.progress); if (update.progress) status(update.progress); } });
       if (!active(job)) return;
-      if (options.translate && options.lettering) { overlay.setBlocks(result.blocks, result.texts, null); send('display'); }
+      if (options.translate) { overlay.setBlocks(result.blocks, result.texts, null); send('display'); }
       if (options.ocr) send('text', { text: (options.translate ? result.texts : result.blocks.map(block => block.text)).filter(Boolean).join('\n') });
     }
     if (active(job)) status('Page tools ready');
