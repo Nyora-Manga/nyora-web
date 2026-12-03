@@ -22,6 +22,7 @@ test('AI worker updates version their requests and update the app and service wo
       'web/boot/migrate.js': '/* migration */',
       'web/boot/theme.js': '/* theme */',
       'web/boot/splash.js': '/* splash */',
+      'web/core/combined-signals.js': await readFile(join(root, 'web/core/combined-signals.js'), 'utf8'),
       'web/mobile-ai.js': "globalThis.mobileBridgeVersion = 1;",
       'web/app.js': "import {colorizePage} from './core/colorize/engine.js'; globalThis.colorizePage=colorizePage; import {translatePage} from './core/translate/engine.js'; globalThis.translatePage=translatePage;",
       'web/core/store.js': 'export const store={get:()=>({})};',

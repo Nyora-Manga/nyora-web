@@ -11,7 +11,7 @@ export function combineSignals(signals) {
     listeners.clear();
   };
   const listeners = new Map();
-  for (const signal of signals) {
+  for (const signal of new Set(signals)) {
     if (signal.aborted) {
       abort(signal);
       break;
