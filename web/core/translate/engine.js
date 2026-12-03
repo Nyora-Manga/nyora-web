@@ -1,3 +1,4 @@
+import { combineSignals } from '../combined-signals.js';
 // core/translate/engine.js — main-thread orchestrator of the in-image manga
 // translator. Port of nyora-android's ai/MangaTranslator.kt:
 //
@@ -389,7 +390,7 @@ function runPage(bitmap, lang, onProgress) {
 export async function translatePage({ url, headers, target, source = 'ja', title, onUpdate, shouldProcess, signal: pageSignal, ocrOnly = false, aiOverride = undefined }) {
   const requestAI = aiOverride === undefined ? aiConfig() : aiOverride;
   const runGeneration = generation;
-  const signal = pageSignal ? AbortSignal.any([fetchController.signal, pageSignal]) : fetchController.signal;
+  const signal = pageSignal ? combineSignals([fetchController.signal, pageSignal]) : fetchController.signal;
   const checkActive = () => {
     signal.throwIfAborted();
     if (shouldProcess && !shouldProcess()) throw new DOMException('Page left the reader window', 'AbortError');

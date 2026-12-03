@@ -1,3 +1,4 @@
+import { combineSignals } from '../combined-signals.js';
 // core/colorize/engine.js — main-thread orchestrator for on-device manga
 // colorization. Fetches a CORS-clean page bitmap (direct → /image proxy, like
 // the translator), hands it to the colorize worker, and returns an object URL
@@ -268,7 +269,7 @@ async function pumpPageQueue() {
   const job = nextPageJob();
   queuedPages.delete(job.url);
   pageQueueRunning = true;
-  const signal = job.signal ? AbortSignal.any([fetchController.signal, job.signal]) : fetchController.signal;
+  const signal = job.signal ? combineSignals([fetchController.signal, job.signal]) : fetchController.signal;
   try {
     job.resolve(await runSharedInference('colorize', releaseColorizerWorker, async () => {
       signal.throwIfAborted();

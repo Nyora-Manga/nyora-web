@@ -44,11 +44,8 @@ function cancel() {
   clearColorizeCache();
 }
 async function load(url, job) {
-  await new Promise((resolve, reject) => {
-    image.onload = resolve;
-    image.onerror = () => reject(Error("Could not display processed image"));
-    image.src = url;
-  });
+  image.src = url;
+  await image.decode();
   if (!active(job)) throw new DOMException("Cancelled", "AbortError");
   size();
 }
