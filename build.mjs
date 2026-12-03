@@ -64,13 +64,13 @@ const colorizerId = createHash('sha256')
 const translatorId = createHash('sha256')
   .update(await readFile(`${OUT}/core/translate/tl-worker.js`)).digest('hex').slice(0, 12);
 await build({
-  entryPoints: [`${SRC}/app.js`],
+  entryPoints: [`${SRC}/app.js`, `${SRC}/mobile-ai.js`],
   outdir: OUT,
   bundle: true,
   minify: true,
   format: 'esm',
   splitting: true,
-  entryNames: 'app',
+  entryNames: '[name]',
   chunkNames: 'chunk-[hash]',
   target: ['es2020'],
   legalComments: 'none',
@@ -88,7 +88,7 @@ await build({
 //     entry, the generated chunks, the two bundled workers, and the standalone
 //     scripts index.html and the SW load directly (sw.js, env.js).
 const BOOT = ['boot/migrate.js', 'boot/theme.js', 'boot/splash.js'];
-const KEEP = new Set([...BOOT, 'app.js', 'sw.js', 'env.js', 'oauth.js', ...WORKERS]);
+const KEEP = new Set([...BOOT, 'app.js', 'sw.js', 'env.js', 'oauth.js', 'mobile-ai.js', ...WORKERS]);
 async function pruneSources(dir, rel = '') {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const abs = `${dir}/${entry.name}`;
