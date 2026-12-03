@@ -25,7 +25,7 @@ async function process(input) {
     if (options.colorize) { status('Preparing colorizer model…'); const colored = await colorizePage(job.image, {}, { signal: job.controller.signal, priority: 100 }); await load(colored, job); send('display'); }
     if (options.translate || options.ocr) {
       overlay = attachOverlay(image);
-      const result = await translatePage({ url: job.image, headers: {}, source: options.source, target: options.target, title: job.title, ocrOnly: !options.translate, signal: job.controller.signal, shouldProcess: () => active(job), onUpdate: update => { if (!active(job)) return; if (options.translate) overlay.setBlocks(update.blocks, update.texts, update.progress); if (update.progress) status(update.progress); } });
+      const result = await translatePage({ url: job.image, headers: {}, source: options.source, target: options.target, title: job.title, ocrOnly: !options.translate, aiOverride: options.ai, signal: job.controller.signal, shouldProcess: () => active(job), onUpdate: update => { if (!active(job)) return; if (options.translate) overlay.setBlocks(update.blocks, update.texts, update.progress); if (update.progress) status(update.progress); } });
       if (!active(job)) return;
       if (options.translate) { overlay.setBlocks(result.blocks, result.texts, null); send('display'); }
       if (options.ocr) send('text', { text: (options.translate ? result.texts : result.blocks.map(block => block.text)).filter(Boolean).join('\n') });

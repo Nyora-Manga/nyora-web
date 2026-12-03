@@ -386,7 +386,8 @@ function runPage(bitmap, lang, onProgress) {
 // it picks the OCR engine in the worker and the MT source language. onUpdate
 // streams Android's state machine: detected boxes with OCR progress counts,
 // then a 'translate' stage, then the final translated texts (progress:null).
-export async function translatePage({ url, headers, target, source = 'ja', title, onUpdate, shouldProcess, signal: pageSignal, ocrOnly = false }) {
+export async function translatePage({ url, headers, target, source = 'ja', title, onUpdate, shouldProcess, signal: pageSignal, ocrOnly = false, aiOverride = undefined }) {
+  const requestAI = aiOverride === undefined ? aiConfig() : aiOverride;
   const runGeneration = generation;
   const signal = pageSignal ? AbortSignal.any([fetchController.signal, pageSignal]) : fetchController.signal;
   const checkActive = () => {
@@ -453,7 +454,7 @@ export async function translatePage({ url, headers, target, source = 'ja', title
   const rawTexts = blocks.map((b) => b.text);
   let glossary = null;
   let hits = [];
-  if (store.get().aiFandom === true) {
+  if (requestAI?.fandom === true || (aiOverride === undefined && store.get().aiFandom === true)) {
     glossary = await seriesGlossary(title).catch(() => null);
     if (glossary) hits = detectNames(rawTexts, glossary.names);
   }
@@ -470,7 +471,7 @@ export async function translatePage({ url, headers, target, source = 'ja', title
   }
   const texts = await textsP;
   checkActive();
-  const ai = aiConfig();
+  const ai = requestAI?.apiKey ? requestAI : null;
   update({ blocks, texts, progress: ai ? { stage: 'refine' } : null });
   if (!ai) return { blocks, texts };
 
