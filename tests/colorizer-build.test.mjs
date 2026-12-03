@@ -22,6 +22,7 @@ test('AI worker updates version their requests and update the app and service wo
       'web/boot/migrate.js': '/* migration */',
       'web/boot/theme.js': '/* theme */',
       'web/boot/splash.js': '/* splash */',
+      'web/mobile-ai.js': "globalThis.mobileBridgeVersion = 1;",
       'web/app.js': "import {colorizePage} from './core/colorize/engine.js'; globalThis.colorizePage=colorizePage; import {translatePage} from './core/translate/engine.js'; globalThis.translatePage=translatePage;",
       'web/core/store.js': 'export const store={get:()=>({})};',
       'web/core/platform.js': 'export const platform={translationBubbleLayout:false};',
@@ -44,6 +45,7 @@ test('AI worker updates version their requests and update the app and service wo
       await exec(process.execPath, ['build.mjs'], { cwd: dir, env:{...process.env,NYORA_RELEASE_DATE:'2026-10-10'} });
       builds.push({
         app: await readFile(join(dir, 'dist/app.js'), 'utf8'),
+        bridge: await readFile(join(dir, 'dist/mobile-ai.js'), 'utf8'),
         html: await readFile(join(dir, 'dist/index.html'), 'utf8'),
         sw: await readFile(join(dir, 'dist/sw.js'), 'utf8'),
       });
